@@ -1138,6 +1138,10 @@ class MicroblogService:
         }
         if result.get("data", {}).get("processing_pending") is not None:
             stored["data"]["processing_pending"] = result["data"]["processing_pending"]
+        # A page write that Micro.blog acknowledged but the read-back did not confirm
+        # must still say so when a retry or operation-status returns this receipt.
+        if isinstance(result.get("data", {}).get("verified"), bool):
+            stored["data"]["verified"] = result["data"]["verified"]
         self.state.finish(scope, operation_id, stored)
         return result
 
