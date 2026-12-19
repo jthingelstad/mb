@@ -33,6 +33,8 @@ SELF-REVIEW
                             Use this to read back what you wrote before writing something similar.
   mb post replies           Replies you have made recently.
   mb blog categories        List all tags/categories on your blog.
+  mb page list              Your blog's pages (About, Now...) with IDs; pages are edited by ID.
+  mb page get <id>          One page's full text.
 
 PUBLISHING
   Every write is recorded in the state file before it is sent. Human CLI use may omit

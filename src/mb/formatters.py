@@ -380,6 +380,32 @@ def output_human(data: dict) -> None:
             )
         return
 
+    if isinstance(payload, dict) and payload.get("kind") == "pages":
+        table = Table(show_header=True, header_style="bold")
+        for column in ("ID", "Title", "URL", "Menu", "Built-in"):
+            table.add_column(column)
+        for entry in payload.get("pages", []):
+            table.add_row(
+                escape(str(entry.get("id", ""))),
+                escape(str(entry.get("title", ""))),
+                escape(str(entry.get("url", ""))),
+                "yes" if entry.get("navigation") else "",
+                "yes" if entry.get("template") else "",
+            )
+        console.print(table)
+        return
+
+    if isinstance(payload, dict) and payload.get("kind") == "page":
+        console.print(f"[bold]{escape(str(payload.get('title', '')))}[/bold]")
+        console.print(f"  ID: {payload.get('id', '')}  URL: {payload.get('url', '')}", markup=False)
+        console.print(
+            f"  Menu: {'yes' if payload.get('navigation') else 'no'}  "
+            f"Built-in: {'yes' if payload.get('template') else 'no'}"
+        )
+        console.print()
+        console.print(payload.get("content", ""), markup=False)
+        return
+
     # Single write result
     if _is_write_result(data):
         detail = f"id={payload['id']} " if payload.get("id") else ""
@@ -608,6 +634,36 @@ def output_agent(data: dict) -> None:
             )
         return
 
+    if isinstance(payload, dict) and payload.get("kind") == "pages":
+        for entry in payload.get("pages", []):
+            flags = [
+                name
+                for name, on in (
+                    ("menu", entry.get("navigation")),
+                    ("built-in", entry.get("template")),
+                    ("redirect", entry.get("redirect")),
+                )
+                if on
+            ]
+            if entry.get("shares_url_with"):
+                flags.append("shares-url-with=" + ",".join(entry["shares_url_with"]))
+            detail = f" [{' '.join(flags)}]" if flags else ""
+            print(
+                f"[{entry.get('id', '')}] {entry.get('title', '')} {entry.get('url', '')}{detail}"
+            )
+        return
+
+    if isinstance(payload, dict) and payload.get("kind") == "page":
+        flags = [
+            f"menu={'yes' if payload.get('navigation') else 'no'}",
+            f"built-in={'yes' if payload.get('template') else 'no'}",
+        ]
+        print(f"[{payload.get('id', '')}] {payload.get('title', '')} {payload.get('url', '')}")
+        print(" ".join(flags))
+        print()
+        print(payload.get("content", ""))
+        return
+
     # User lists (e.g. following, muting, blocking) — check before dict operations
     if isinstance(payload, list):
         for entry in payload:
@@ -655,6 +711,8 @@ def output_agent(data: dict) -> None:
         line += f" url={payload.get('url', '')}"
         if payload.get("preview"):
             line += f" preview={payload['preview']}"
+        if payload.get("verified") is False:
+            line += " verified=false"
         print(line)
         return
 

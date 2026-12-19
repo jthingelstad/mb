@@ -53,6 +53,7 @@ src/mb/commands/timeline.py     Timeline, discover, check, checkpoint
 src/mb/commands/conversation.py Conversation thread formatting
 src/mb/commands/user.py         User and social graph commands
 src/mb/commands/blog.py         Read own posts, categories, search
+src/mb/commands/page.py         Pages by ID: list/get/new/edit/delete (XML-RPC)
 src/mb/commands/upload.py       `mb upload` alias for media upload
 tests/                          Unit and CLI integration tests
 scripts/                        Distribution checks run in CI; live_smoke.py (live test account)
@@ -64,6 +65,7 @@ Use the correct API family for the job:
 
 - Micropub: write operations and own-post management
 - JSON API: timeline, user, conversation, and other read operations
+- XML-RPC (`/xmlrpc`, `microblog.*Page*`): pages. Micropub addresses a page by URL, and two pages can share one (the built-in About and a custom About both live at `/about/`); an update by that URL lands on one of them and still returns 200. XML-RPC addresses pages by ID and carries `is_navigation`. The blog's ID is `microblog-site-id` from the Micropub config. `editPage` refuses a partial struct, so mb merges the edit into a fresh read and sends title, description and is_navigation together.
 
 Default base URL is `https://micro.blog`. `MicroblogClient` accepts `base_url` for tests.
 
@@ -295,6 +297,22 @@ mb blog posts --category tag
 mb blog categories
 mb blog search "query"
 ```
+
+Page commands (CLI only; not exposed over MCP):
+
+```text
+mb page list                                   IDs, menu and built-in flags, shared URLs
+mb page get <id>
+mb page new --title "Now" --content "..." [--no-nav]
+mb page new --file now.md                      First # heading is the title
+mb page edit <id> --content "..." | --file F | --title T | --nav | --no-nav
+mb page delete <id>
+```
+
+- Pages are addressed by ID only; `mb page list` marks pages that share a URL
+- Edits and deletes read the page first and refuse one that is not on the selected blog
+- Built-in pages (About, Archive, Photos, Replies) make their own text: only `--nav/--no-nav` changes them. Deleting a built-in page removes its menu link
+- Writes go through the shared receipts like posts and read the page back (`verified`)
 
 ## Output Contract
 

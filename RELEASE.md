@@ -1,3 +1,9 @@
+## mb v2.3.0
+
+- **Pages.** `mb page list/get/new/edit/delete` manage the selected blog's pages by ID through Micro.blog's XML-RPC page methods. Micropub finds a page by URL, and the built-in About page and a custom About page share `/about/`: an update by that URL can land on the built-in page and still report success. `mb page list` shows each page's ID, whether it is in the menu, whether it is built-in, and which pages share a URL. Edits merge into a fresh read, refuse pages of other blogs and the text of built-in pages, go through the usual write receipts, and read the page back (`verified`). CLI only for now.
+
+---
+
 ## mb v2.2.1
 
 - **Publishing a draft reports the post's new URL.** Micro.blog moves a draft to a new URL when it is published and the draft URL stops resolving. `post_publish` and `mb post publish` used to report the old URL, so a following read, edit or delete found nothing. The result's `url` is now the published address Micro.blog returns (accepted only on the selected blog), and `draft_url` holds the retired one. The `post_publish` output schema adds `draft_url`.

@@ -136,6 +136,9 @@ mb timeline mentions
 mb conversation <id>
 mb blog posts
 mb blog search "query"
+mb page list
+mb page get 975712
+mb page edit 975712 --content - --operation-id about-2026-12 < about.md
 mb discover --list
 mb discover --collection books
 mb user show <username>
@@ -160,6 +163,10 @@ mb unfollow <username|->
 - After `outcome=unknown`, run the printed `mb operation-status ...` command (or `mb operation-status --latest`) and read back from micro.blog. Do not resend. Recording the verified outcome with `mb operation-status ID --resolve applied|not_applied` is the human's decision; propose it, don't run it on your own judgment.
 - `mb doctor` lists pending and unknown receipts with resolve hints.
 - Edit, delete and publish need an exact owned URL or numeric ID. To publish a draft: `mb post get URL --format json`, review the source, then `mb post publish URL --source-hash HASH --operation-id ID`. Publishing moves the post to a new URL; use the result's `url` afterwards (`draft_url` is the retired one).
+
+## Pages
+
+Pages (About, Now, Uses) are addressed by ID, never URL: two pages can share a URL, such as the built-in About and a custom About at `/about/`. Run `mb page list` first and edit the page whose content you mean (`shares-url-with=` marks the pairs). Built-in pages generate their own text; only `--nav/--no-nav` changes them, and deleting one removes its menu link. Check `verified` on the result.
 
 ## Images
 
