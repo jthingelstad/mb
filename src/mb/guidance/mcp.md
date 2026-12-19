@@ -36,4 +36,8 @@ To publish an existing draft, review `post_get` and pass its `source_hash` to `p
 
 Discover, profile, own-reply and public URL conversation reads act as the account; search and categories belong to the selected blog. Search is server-filtered but not a complete inventory. A missing URL thread is labelled `not_found`; an error is not an empty thread. If a URL conversation returns `reason=insufficient_scope`, the token lacks a permission that endpoint requires: tell the operator to review the app token on micro.blog, or use a known native conversation ID. Do not drop authorization, vary the User-Agent or try other targets to get around the refusal.
 
+## Pages (CLI only)
+
+The blog's pages (About, Now, Uses) are not MCP tools. Use the CLI: `mb page list`, `mb page get ID`, `mb page new`, `mb page edit ID`, `mb page delete ID`. Pages are addressed by ID, never URL: a built-in page and a custom page can share one (both Abouts live at `/about/`), and `mb page list` marks such pairs with `shares-url-with`. Built-in pages generate their own text; only `--nav`/`--no-nav` changes them. Page writes use the same receipts; `verified: false` means Micro.blog acknowledged the write but the read-back did not match, so read the page before doing anything else.
+
 The CLI uses the same receipts. CLI users may omit `--operation-id` (one is generated per invocation); agents using the CLI should supply and keep a stable one. MCP always requires it. The CLI reads any local image path its user names (relative to `--media-root` when one is set) and sends it unchanged; `--sha256` is optional there. Remote image URLs are refused.

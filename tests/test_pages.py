@@ -216,6 +216,26 @@ def test_repeated_operation_id_is_not_resent(tmp_path):
     assert out["ok"] and len(pages.writes) == 1
 
 
+def test_unverified_write_stays_unverified_on_retry(tmp_path):
+    pages = Pages(tmp_path)
+    original = pages.respond
+
+    def stale_read_back(request):
+        response = original(request)
+        if request.url.path == "/xmlrpc" and pages.calls[-1][0] == "microblog.editPage":
+            pages.pages[2]["description"] = "Old about text"  # The edit did not stick.
+        return response
+
+    pages.respond = stale_read_back
+    args = ["page", "edit", "2", "--content", "New", "--operation-id", "about-1"]
+    _, first = pages.invoke(args)
+    assert first["ok"] and first["data"]["verified"] is False
+    _, again = pages.invoke(args)
+    assert again["data"]["verified"] is False and len(pages.writes) == 1
+    _, text = pages.invoke(args, fmt="agent")
+    assert "verified=false" in text
+
+
 def test_delete_sends_the_id(tmp_path):
     pages = Pages(tmp_path)
     _, out = pages.invoke(["page", "delete", "2"])
