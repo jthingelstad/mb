@@ -1,6 +1,6 @@
 name: live smoke
 
-# Exercises a real micro.blog test account: guided sign-in, CLI and MCP reads validated
+# Exercises a micro.blog test blog (MB_TEST_BLOG): guided sign-in, CLI and MCP reads validated
 # against the published schemas, and a draft/edit/publish/delete cycle on the test blog.
 # Dispatch with suite=full for scripts/live_qa.py, which covers every command.
 # Runs only on demand, when there is a new build to test (Jamie, 2026-11-24): mb changes only

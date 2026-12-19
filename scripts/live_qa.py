@@ -1,4 +1,4 @@
-"""Full live QA against the dedicated micro.blog test account. Never run it on a real blog.
+"""Full live QA against a micro.blog test blog. Never run it on a real blog.
 
 Runs the live smoke checks, then exercises the rest of the CLI and MCP surface:
 
@@ -24,6 +24,7 @@ import time
 
 import anyio
 from live_smoke import (
+    BLOG,
     ENV,
     HOME,
     MARKER,
@@ -39,6 +40,7 @@ from live_smoke import (
     server,
     smoke_posts,
     step,
+    test_blog_refusal,
 )
 from mcp import ClientSession
 from mcp.client.stdio import stdio_client
@@ -411,7 +413,8 @@ def cli_write_cycle() -> None:
 
 
 def second_profile() -> None:
-    proc = run("auth", "-", stdin=TOKEN + "\n", profile="qa")
+    # Pinned like the default profile: the token can also reach a real blog.
+    proc = run("auth", "-", "--blog", BLOG, stdin=TOKEN + "\n", profile="qa")
     ok = proc.returncode == 0 and TOKEN not in proc.stdout + proc.stderr and clean(proc)
     step("mb --profile qa auth - signs in from stdin", ok, f"exit {proc.returncode}")
     who = run("whoami", profile="qa")
@@ -436,7 +439,11 @@ async def sweep() -> None:
 
 def main() -> int:
     if not TOKEN:
-        print("MB_TEST_TOKEN is not set; this test needs a dedicated test account.")
+        print("MB_TEST_TOKEN is not set; this test needs a test blog's token.")
+        return 2
+    refusal = test_blog_refusal()
+    if refusal:
+        print(refusal)
         return 2
     import shutil
 
