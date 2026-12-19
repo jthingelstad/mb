@@ -8,7 +8,7 @@ import typer.core
 
 from mb import config
 from mb.api import MicroblogClient
-from mb.commands import blog, checkpoint, conversation, lookup, media, post, timeline, user
+from mb.commands import blog, checkpoint, conversation, lookup, media, page, post, timeline, user
 from mb.commands import catchup as catchup_cmd
 from mb.commands import guide as guide_cmd
 from mb.commands import heartbeat as heartbeat_cmd
@@ -121,6 +121,7 @@ app.add_typer(timeline.app, name="timeline", help="Reading/discovery commands")
 app.add_typer(user.app, name="user", help="Social graph commands")
 app.add_typer(lookup.app, name="lookup", help="Lookup additional data for pipeline inputs")
 app.add_typer(blog.app, name="blog", help="Read your own blog")
+app.add_typer(page.app, name="page", help="Your blog's pages, addressed by ID")
 app.add_typer(
     checkpoint.app, name="checkpoint", help="Manage saved checkpoints for agent workflows"
 )

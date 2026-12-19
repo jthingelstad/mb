@@ -121,6 +121,34 @@ def read_conversation(client: MicroblogClient, identifier: str) -> dict:
     }
 
 
+PAGE_ACTIONS = {"page_create", "page_edit", "page_delete"}
+
+
+def normalize_page(raw: dict) -> dict:
+    """One page from Micro.blog's XML-RPC struct, in mb's field names."""
+
+    def text(value) -> str:
+        # xmlrpc DateTime keeps Micro.blog's own string, e.g. 20261219T14:46:20Z.
+        return str(getattr(value, "value", value) or "")
+
+    return {
+        "id": str(raw.get("id", "")),
+        "title": text(raw.get("title")),
+        "url": text(raw.get("permalink")),
+        "content": text(raw.get("description")),
+        "navigation": bool(raw.get("is_navigation")),
+        "template": bool(raw.get("is_template")),
+        "redirect": bool(raw.get("is_redirect")),
+        "published": text(raw.get("date_created")),
+        "modified": text(raw.get("date_modified")),
+    }
+
+
+def _page_id(value) -> int | None:
+    value = str(value).strip()
+    return int(value) if value.isdigit() and int(value) > 0 else None
+
+
 def normalize_post(item: dict) -> dict:
     content = item.get("content_html") or item.get("content_text") or ""
     if isinstance(content, dict):
@@ -151,6 +179,7 @@ class _ClaimedWrite:
     target: str | None
     media: tuple[dict, bytes] | None
     reply_content: str | None
+    page: dict | None = None
 
 
 class MicroblogService:
@@ -178,6 +207,7 @@ class MicroblogService:
         self.local_files = local_files
         self._identity: Identity | None = None
         self._blog_urls: tuple[str, ...] = ()
+        self._site_id: int | None = None
         self._receipts: dict[str, dict] = {}
         self._windows: dict[str, dict] = {}
 
@@ -239,6 +269,10 @@ class MicroblogService:
                     )
                 self.client.media_endpoint = endpoint
             self._blog_urls = self._destination_urls(matches[0], destinations)
+            site_id = matches[0].get("microblog-site-id")
+            self._site_id = (
+                site_id if isinstance(site_id, int) and not isinstance(site_id, bool) else None
+            )
             self._identity = Identity(self.profile, username, blog)
             self.client.default_destination = blog
         return {
@@ -726,6 +760,62 @@ class MicroblogService:
             },
         }
 
+    # ── pages ────────────────────────────────────────────────
+
+    def _page_site(self) -> dict:
+        identity = self.identity()
+        if not identity["ok"]:
+            return identity
+        if self._site_id is None:
+            return failure("Micro.blog did not report a site ID for the selected blog", 502)
+        return {"ok": True, "data": {"site_id": self._site_id, **identity["data"]}}
+
+    def pages(self) -> dict:
+        """Every page of the selected blog, built-in ones included, addressed by ID."""
+        site = self._page_site()
+        if not site["ok"]:
+            return site
+        username, site_id = site["data"]["username"], site["data"]["site_id"]
+        pages: list[dict] = []
+        for offset in range(0, 1000, 100):
+            batch = self.client.pages_list(site_id, username, 100, offset)
+            if not batch["ok"]:
+                return batch
+            if not isinstance(batch["data"], list):
+                return failure("invalid_pages_response", 502)
+            pages += [normalize_page(p) for p in batch["data"] if isinstance(p, dict)]
+            if len(batch["data"]) < 100:
+                break
+        by_url: dict[str, list[str]] = {}
+        for page in pages:
+            by_url.setdefault(page["url"], []).append(page["id"])
+        for page in pages:
+            others = [i for i in by_url[page["url"]] if i != page["id"]]
+            if others:
+                page["shares_url_with"] = others
+        return {
+            "ok": True,
+            "data": {"kind": "pages", "blog": site["data"]["blog"], "pages": pages},
+        }
+
+    def page(self, page_id) -> dict:
+        """One page by ID; refused unless it belongs to the selected blog."""
+        number = _page_id(page_id)
+        if number is None:
+            return failure("Page ID must be a positive number; run: mb page list")
+        identity = self.identity()
+        if not identity["ok"]:
+            return identity
+        result = self.client.page_get(number, identity["data"]["username"])
+        if not result["ok"]:
+            return result
+        if not isinstance(result["data"], dict):
+            return failure("invalid_page_response", 502)
+        page = normalize_page(result["data"])
+        if not self._owns_url(page["url"]):
+            return failure("Page must belong to this server's selected blog", 403)
+        return {"ok": True, "data": {"kind": "page", **page}}
+
     def write(self, action: str, operation_id: str, arguments: dict) -> dict:
         try:
             prepared = self._prepare_write(action, operation_id, arguments)
@@ -764,9 +854,26 @@ class MicroblogService:
             r"[a-f0-9]{64}", arguments.get("source_hash", "")
         ):
             return failure("Publish requires the source_hash from a reviewed post_get")
+        if action in {"page_edit", "page_delete"} and _page_id(arguments.get("page_id")) is None:
+            return failure("Page ID must be a positive number; run: mb page list")
+        if action == "page_create" and not (
+            str(arguments.get("title") or "").strip()
+            and str(arguments.get("content") or "").strip()
+        ):
+            return failure("A page needs a title and content", outcome="not_applied")
+        if action == "page_edit":
+            if all(arguments.get(k) is None for k in ("content", "title", "navigation")):
+                return failure("Nothing to update", outcome="not_applied")
+            if any(
+                arguments.get(k) is not None and not str(arguments[k]).strip()
+                for k in ("content", "title")
+            ):
+                return failure("Title and content cannot be empty", outcome="not_applied")
         identity = self.identity()
         if not identity["ok"]:
             return identity
+        if action in PAGE_ACTIONS and self._site_id is None:
+            return failure("Micro.blog did not report a site ID for the selected blog", 502)
         if action == "post_create":
             preview = preview_post(**arguments)
             if not preview["ok"]:
@@ -828,6 +935,23 @@ class MicroblogService:
                         409,
                         outcome="not_applied",
                     )
+        page = None
+        if action in {"page_edit", "page_delete"}:
+            current = self.page(arguments["page_id"])
+            if not current["ok"]:
+                return current
+            page = current["data"]
+            target = page["url"]
+            if (
+                action == "page_edit"
+                and page["template"]
+                and (arguments.get("content") is not None or arguments.get("title") is not None)
+            ):
+                return failure(
+                    "Built-in pages make their own text; only --nav or --no-nav changes them",
+                    409,
+                    outcome="not_applied",
+                )
         reply = None
         if action == "post_reply":
             # The recipient read happens before the claim so a failed read never
@@ -848,6 +972,7 @@ class MicroblogService:
             target=target,
             media=media,
             reply_content=reply["data"]["content"] if reply else None,
+            page=page,
         )
 
     def _send(self, action: str, claimed: "_ClaimedWrite") -> dict:
@@ -885,7 +1010,67 @@ class MicroblogService:
         if action == "post_delete":
             assert target is not None
             return self.client.micropub_delete(target)
+        if action in PAGE_ACTIONS:
+            return self._send_page(action, claimed)
         return failure("Unknown write operation")
+
+    def _send_page(self, action: str, claimed: "_ClaimedWrite") -> dict:
+        arguments, username = claimed.arguments, claimed.identity["username"]
+        if action == "page_delete":
+            assert claimed.page is not None
+            result = self.client.page_delete(int(claimed.page["id"]), username)
+            if result["ok"] and result["data"] is not True:
+                return failure("Micro.blog did not confirm the delete", 502, outcome="unknown")
+            if not result["ok"]:
+                return result
+            return {"ok": True, "data": {"id": claimed.page["id"], "deleted": True}}
+        if action == "page_create":
+            wanted = {
+                "title": arguments["title"],
+                "description": arguments["content"],
+                "is_navigation": bool(arguments.get("navigation", True)),
+            }
+            assert self._site_id is not None  # _prepare_write refuses a blog without one
+            result = self.client.page_create(self._site_id, username, wanted)
+            if not result["ok"]:
+                return result
+            page_id = _page_id(result["data"])
+            if page_id is None:
+                return failure(
+                    "Micro.blog did not return the new page's ID", 502, outcome="unknown"
+                )
+        else:
+            assert claimed.page is not None
+            current = claimed.page
+            # Micro.blog refuses a partial struct, so the unchanged fields come from the read.
+            wanted = {
+                "title": arguments["title"]
+                if arguments.get("title") is not None
+                else current["title"],
+                "description": arguments["content"]
+                if arguments.get("content") is not None
+                else current["content"],
+                "is_navigation": arguments["navigation"]
+                if arguments.get("navigation") is not None
+                else current["navigation"],
+            }
+            page_id = int(current["id"])
+            result = self.client.page_edit(page_id, username, wanted)
+            if not result["ok"]:
+                return result
+            if result["data"] is not True:
+                return failure("Micro.blog did not confirm the edit", 502, outcome="unknown")
+        # Read the page back so the caller sees what Micro.blog now serves for it.
+        after = self.client.page_get(page_id, username)
+        if not after["ok"] or not isinstance(after["data"], dict):
+            return {"ok": True, "data": {"id": str(page_id), "verified": False}}
+        page = normalize_page(after["data"])
+        page["verified"] = (
+            page["title"] == wanted["title"]
+            and page["content"].strip() == wanted["description"].strip()
+            and page["navigation"] == bool(wanted["is_navigation"])
+        )
+        return {"ok": True, "data": page}
 
     def _dispatch_claimed(self, action: str, operation_id: str, claimed: "_ClaimedWrite") -> dict:
         scope, target = claimed.scope, claimed.target

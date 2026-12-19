@@ -1,5 +1,6 @@
 """HTTP client for micro.blog. Accepts base_url override for testing."""
 
+import xmlrpc.client
 from urllib.parse import urlparse
 
 import httpx
@@ -522,3 +523,57 @@ class MicroblogClient:
         if isinstance(payload.get("preview"), str):
             data["preview"] = payload["preview"]
         return {"ok": True, "data": data}
+
+    # ── XML-RPC (pages) ─────────────────────────────────────
+    # Micropub addresses pages by URL, and two pages can share one (a built-in About
+    # and a custom About both live at /about/). XML-RPC addresses them by ID.
+
+    def _xmlrpc(self, method: str, *params) -> dict:
+        body = xmlrpc.client.dumps(params, methodname=method, allow_none=False)
+        resp = self._request(
+            "POST", "/xmlrpc", content=body.encode(), headers={"Content-Type": "text/xml"}
+        )
+        if "mb_error" in resp.extensions:
+            return resp.extensions["mb_error"]
+        if resp.status_code == 429:
+            return {
+                "ok": False,
+                "error": "rate_limited",
+                "code": 429,
+                "retry_after": self._retry_after(resp),
+            }
+        if resp.status_code != 200:
+            return {
+                "ok": False,
+                "error": f"HTTP {resp.status_code} error",
+                "code": resp.status_code,
+            }
+        try:
+            # Micro.blog dates end in Z, which xmlrpc's datetime parser rejects: keep strings.
+            (value,), _ = xmlrpc.client.loads(resp.content)
+        except xmlrpc.client.Fault as fault:
+            code = fault.faultCode if isinstance(fault.faultCode, int) else 502
+            return {
+                "ok": False,
+                "error": str(fault.faultString).replace(self.token, "[redacted]")[:200],
+                "code": code if 400 <= code < 600 else 502,
+            }
+        except Exception:
+            return {"ok": False, "error": "invalid_response", "code": 502}
+        return {"ok": True, "data": value}
+
+    def pages_list(self, site_id: int, username: str, count: int, offset: int) -> dict:
+        return self._xmlrpc("microblog.getPages", site_id, username, self.token, count, offset)
+
+    def page_get(self, page_id: int, username: str) -> dict:
+        return self._xmlrpc("microblog.getPage", page_id, username, self.token)
+
+    def page_create(self, site_id: int, username: str, page: dict) -> dict:
+        return self._xmlrpc("microblog.newPage", site_id, username, self.token, page)
+
+    def page_edit(self, page_id: int, username: str, page: dict) -> dict:
+        """Micro.blog refuses a partial struct, so send title, description and is_navigation."""
+        return self._xmlrpc("microblog.editPage", page_id, username, self.token, page)
+
+    def page_delete(self, page_id: int, username: str) -> dict:
+        return self._xmlrpc("microblog.deletePage", page_id, username, self.token)
