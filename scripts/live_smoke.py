@@ -1,4 +1,4 @@
-"""Live smoke test against a dedicated micro.blog test account. Never run it on a real blog.
+"""Live smoke test against a micro.blog test blog. Never run it on a real blog.
 
 Reads the token from MB_TEST_TOKEN and works in a throwaway HOME, so it never sees or
 changes the operator's own configuration. It:
@@ -10,7 +10,9 @@ changes the operator's own configuration. It:
 4. creates a draft on the test blog, edits it, publishes it and deletes it through MCP,
    deleting the post even when a step fails.
 
-MB_TEST_BLOG optionally names the blog when the test account has several.
+MB_TEST_BLOG must name the test blog. The token may also reach a real blog (Otto's test
+blog shares Otto's account), so the run refuses to start unless MB_TEST_BLOG names exactly
+one of the account's blogs and that blog is not the account's default.
 """
 
 import json
@@ -28,6 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import anyio
+import httpx
 import jsonschema
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -50,6 +53,39 @@ def step(name: str, ok: bool, detail: str = "") -> None:
     print(f"{'ok  ' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}", flush=True)
     if not ok:
         failures.append(name)
+
+
+def test_blog_refusal() -> str | None:
+    """Why this run must not start, or None. Checked before anything signs in or posts."""
+    if not BLOG:
+        return "MB_TEST_BLOG is not set. Name the test blog: the token may also post to a real one."
+    try:
+        response = httpx.get(
+            "https://micro.blog/micropub",
+            params={"q": "config"},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            timeout=30,
+        )
+        response.raise_for_status()
+        destinations = response.json().get("destination", [])
+    except Exception:
+        return "Could not read the account's blogs to check MB_TEST_BLOG."
+    wanted = BLOG.rstrip("/")
+    matches = [
+        d
+        for d in destinations
+        if wanted
+        in {
+            str(d.get("uid", "")).rstrip("/"),
+            str(d.get("name", "")),
+            f"https://{d.get('name', '')}",
+        }
+    ]
+    if len(matches) != 1:
+        return f"MB_TEST_BLOG matches {len(matches)} of the account's blogs; name exactly one."
+    if matches[0].get("microblog-default"):
+        return "MB_TEST_BLOG names the account's default blog; test posts never go there."
+    return None
 
 
 def guided_auth() -> None:
@@ -264,7 +300,11 @@ async def mcp_write_cycle() -> None:
 
 def main() -> int:
     if not TOKEN:
-        print("MB_TEST_TOKEN is not set; this test needs a dedicated test account.")
+        print("MB_TEST_TOKEN is not set; this test needs a test blog's token.")
+        return 2
+    refusal = test_blog_refusal()
+    if refusal:
+        print(refusal)
         return 2
     if not MB:
         print("mb is not on PATH")

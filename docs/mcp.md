@@ -118,4 +118,4 @@ Conversations by public URL use Micro.blog's `/conversation.js` JSON Feed endpoi
 
 ## Tests
 
-The suite uses synthetic HTTP and isolated config and state, including a subprocess running the real `mb mcp` command over stdio. It covers identity, attention paging and acknowledgement, independent consumers, stale receipts, rate limits and timeouts, duplicate prevention, read-only mode, images and draft publishing. No test touches the live API. A separate scheduled workflow, `live-smoke`, runs the CLI and MCP against a dedicated Micro.blog test account, including a draft, edit, publish and delete cycle on its test blog.
+The suite uses synthetic HTTP and isolated config and state, including a subprocess running the real `mb mcp` command over stdio. It covers identity, attention paging and acknowledgement, independent consumers, stale receipts, rate limits and timeouts, duplicate prevention, read-only mode, images and draft publishing. No test touches the live API. A separate on-demand workflow, `live-smoke`, runs the CLI and MCP against a Micro.blog test blog, including a draft, edit, publish and delete cycle there.
