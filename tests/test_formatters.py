@@ -436,3 +436,25 @@ class TestOutputHuman:
         captured = capsys.readouterr()
         assert "books" in captured.out
         assert "Books & Reading" in captured.out
+
+
+class TestHumanOutputKeepsRemoteTextLiteral:
+    """Text from micro.blog (posts, names, errors) is printed as it is, never read as
+    Rich markup: a post could otherwise draw a link that points somewhere else."""
+
+    MARKUP = "[link=https://evil.example]micro.blog[/link] [bold]x[/bold]"
+
+    def test_error_text_is_literal(self, capsys):
+        output_human({"ok": False, "error": self.MARKUP})
+        assert self.MARKUP in capsys.readouterr().out.replace("\n", "")
+
+    def test_user_fields_are_literal(self, capsys):
+        output_human(
+            {
+                "ok": True,
+                "data": {"username": "[bold]a[/bold]", "avatar": "x", "name": self.MARKUP},
+            }
+        )
+        out = capsys.readouterr().out.replace("\n", "")
+        assert "[bold]a[/bold]" in out
+        assert self.MARKUP in out
