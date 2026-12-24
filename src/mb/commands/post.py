@@ -481,6 +481,9 @@ def publish(
 
 
 @app.command("replies")
-def replies(ctx: typer.Context, count: int = typer.Option(10, "--count", "-n", min=1, max=50)):
+def replies(
+    ctx: typer.Context,
+    count: int = typer.Option(10, "--count", "-n", min=1, max=50, help="Number of replies"),
+):
     """Read recent replies made by the authenticated account."""
     output_or_exit(get_service(ctx).replies(count=count), get_format(ctx))

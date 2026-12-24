@@ -54,7 +54,8 @@ def run(
         output_or_exit(
             {
                 "ok": False,
-                "error": "Cannot advance a truncated catchup; read the remaining pages first",
+                "error": "Cannot advance a truncated catchup: more posts are new than one "
+                "page holds. To skip ahead, run mb checkpoint set catchup <newest id you read>",
                 "code": 409,
             },
             fmt,

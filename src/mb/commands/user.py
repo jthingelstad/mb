@@ -122,7 +122,7 @@ def _run_batch_action(ctx: typer.Context, username: str, action_name: str, actio
 def show(
     ctx: typer.Context,
     username: str = typer.Argument(..., help="Username to look up"),
-    count: int = typer.Option(10, "--count", "-n", min=1, max=50),
+    count: int = typer.Option(10, "--count", "-n", min=1, max=50, help="Number of posts"),
 ):
     """Show user profile."""
     output_or_exit(get_service(ctx).profile_get(username, count=count), get_format(ctx))
