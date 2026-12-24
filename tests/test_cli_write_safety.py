@@ -36,6 +36,10 @@ class Harness:
         return [r for r in self.requests if r.method == "POST" and r.url.path != "/account/verify"]
 
     def invoke(self, args, profile="default", blog=BLOG, username="agent", input=None):
+        result = self.run(args, profile, blog, username, input)
+        return result, json.loads(result.output)
+
+    def run(self, args, profile="default", blog=BLOG, username="agent", input=None, fmt="json"):
         def respond(request):
             self.requests.append(request)
             if request.url.path == "/account/verify":
@@ -117,9 +121,9 @@ class Harness:
                     patch(f"mb.commands.{module}.get_service", return_value=service)
                 )
             stack.enter_context(patch("mb.commands.get_service", return_value=service))
-            result = CliRunner().invoke(app, ["--format", "json", *args], input=input)
+            result = CliRunner().invoke(app, ["--format", fmt, *args], input=input)
         assert not result.exception or isinstance(result.exception, SystemExit), result.exception
-        return result, json.loads(result.output)
+        return result
 
 
 @pytest.mark.parametrize(
@@ -624,3 +628,14 @@ def test_a_reply_never_takes_a_post_id_from_another_sites_url(tmp_path):
     result, data = harness.invoke(["post", "reply", "https://example.com/posts/12", "Hello"])
     assert result.exit_code != 0 and not data["ok"]
     assert not harness.writes
+
+
+@pytest.mark.parametrize(
+    "fmt,shown",
+    [("human", "these differ: content"), ("agent", "verified=false mismatched=content")],
+)
+def test_readable_formats_show_an_edit_that_did_not_land(tmp_path, fmt, shown):
+    harness = Harness(tmp_path)
+    harness.stored = _stored()
+    result = harness.run(["post", "edit", URL, "--content", "New"], fmt=fmt)
+    assert shown in result.output

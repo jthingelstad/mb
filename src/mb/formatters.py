@@ -414,6 +414,12 @@ def output_human(data: dict) -> None:
         console.print("[green]OK[/green] " + escape(f"{detail}url={payload.get('url', '')}"))
         if payload.get("preview"):
             console.print(f"preview={payload['preview']}", markup=False)
+        if payload.get("verified") is False:
+            fields = payload.get("mismatched_fields")
+            detail = f"these differ: {', '.join(fields)}" if fields else "could not confirm it"
+            console.print(
+                f"[yellow]Not verified[/yellow] {escape('Micro.blog accepted it; ' + detail)}"
+            )
         return
 
     # User info
