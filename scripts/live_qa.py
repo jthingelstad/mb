@@ -95,6 +95,7 @@ def data(result: dict) -> dict:
 def cli_reads() -> tuple[str, str]:
     me = data(cli("whoami")).get("username", "")
     cli("profiles")
+    cli("blogs")
     text("guide", "guide", fmt="agent")
     timeline = data(cli("timeline", "--count", "5"))
     ids = [str(i["id"]) for i in timeline.get("items", []) if i.get("id")]
@@ -165,7 +166,8 @@ def poll(post_id: str) -> None:
     proc.send_signal(signal.SIGINT)
     out, err = proc.communicate(timeout=20)
     lines = [line for line in out.splitlines() if line.strip()]
-    parsed = all(_is_json(line) for line in lines)
+    # No output at all would also satisfy all(); a poll that printed nothing has failed.
+    parsed = bool(lines) and all(_is_json(line) for line in lines)
     step(
         "poll emits JSON lines and stops on ctrl-c",
         parsed and "Traceback" not in err,
