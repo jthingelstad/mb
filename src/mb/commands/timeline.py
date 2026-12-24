@@ -58,7 +58,7 @@ def discover(
     list_collections: bool = typer.Option(
         False, "--list", help="List curated discover collections"
     ),
-    count: int = typer.Option(20, "--count", "-n", min=1, max=50),
+    count: int = typer.Option(20, "--count", "-n", min=1, max=50, help="Number of posts"),
 ):
     """Show discover timeline."""
     fmt = get_format(ctx)
@@ -99,7 +99,7 @@ def check(
     ctx: typer.Context,
     since: int = typer.Option(..., "--since", help="Post ID to check since"),
 ):
-    """Check for new posts since an ID. Returns new_count and poll_interval."""
+    """Check for new posts since an ID. Returns count and check_seconds."""
     fmt = get_format(ctx)
     client = get_client(ctx)
     result = client.check_timeline(since_id=since)

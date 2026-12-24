@@ -36,8 +36,8 @@ def categories(ctx: typer.Context):
 def search(
     ctx: typer.Context,
     query: str = typer.Argument(..., help="Search query"),
-    count: int = typer.Option(20, "--count", "-n", min=1, max=50),
-    category: str | None = typer.Option(None, "--category", "-c"),
+    count: int = typer.Option(20, "--count", "-n", min=1, max=50, help="Number of posts"),
+    category: str | None = typer.Option(None, "--category", "-c", help="Filter by category"),
 ):
     """Search your blog posts."""
     fmt = get_format(ctx)

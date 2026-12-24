@@ -5,7 +5,7 @@
 ```sh
 brew install jthingelstad/tap/mb
 # or
-uv tool install --from git+https://github.com/jthingelstad/mb 'mb[mcp]'
+uv tool install 'mb[mcp] @ git+https://github.com/jthingelstad/mb'
 ```
 
 Client setup for Claude Code, Claude Desktop, Codex and OpenClaw is in the [README](../README.md#use-with-claude-and-other-mcp-clients) and [examples/](../examples/).

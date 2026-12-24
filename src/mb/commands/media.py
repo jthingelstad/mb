@@ -11,7 +11,7 @@ app = typer.Typer(no_args_is_help=True, rich_markup_mode=None)
 def preview(
     ctx: typer.Context,
     file: str = typer.Argument(..., help="Local image path (relative to --media-root if set)"),
-    alt: str = typer.Option(..., "--alt"),
+    alt: str = typer.Option(..., "--alt", help="Alt text for the image"),
 ):
     """Show what would be uploaded (type, size, sha256, destination) without uploading."""
     output_or_exit(get_service(ctx).media_preview(file, alt), get_format(ctx))
@@ -21,7 +21,7 @@ def preview(
 def upload(
     ctx: typer.Context,
     file: str = typer.Argument(..., help="Local image path (relative to --media-root if set)"),
-    alt: str = typer.Option(..., "--alt"),
+    alt: str = typer.Option(..., "--alt", help="Alt text for the image"),
     sha256: str | None = typer.Option(
         None, "--sha256", help="Optional hash from media preview; refuses a changed file"
     ),

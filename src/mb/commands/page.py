@@ -87,7 +87,11 @@ def edit_page(
     page_id: str = typer.Argument(..., help="Page ID (run: mb page list)"),
     title: str | None = typer.Option(None, "--title", "-t", help="New title"),
     content: str = typer.Option(None, "--content", help="New content (use '-' for stdin)"),
-    file: str = typer.Option(None, "--file", help="Markdown file with the new content"),
+    file: str = typer.Option(
+        None,
+        "--file",
+        help="Markdown file with the new content; a first # heading replaces the title",
+    ),
     nav: bool | None = typer.Option(
         None, "--nav/--no-nav", help="Show or hide the page in the blog's menu"
     ),

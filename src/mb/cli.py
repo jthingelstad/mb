@@ -355,7 +355,7 @@ def auth(
 
 @app.command()
 def whoami(ctx: typer.Context):
-    """Return username and blog URL as JSON."""
+    """Show the signed-in account: username, name and the account's default site."""
     fmt = get_format(ctx)
     client = get_client(ctx)
     result = client.verify_token()
@@ -447,7 +447,7 @@ def discover_alias(
     list_collections: bool = typer.Option(
         False, "--list", help="List curated discover collections"
     ),
-    count: int = typer.Option(20, "--count", "-n", min=1, max=50),
+    count: int = typer.Option(20, "--count", "-n", min=1, max=50, help="Number of posts"),
 ):
     """Show posts from a Micro.blog Discover collection."""
     timeline.discover(ctx, collection=collection, list_collections=list_collections, count=count)
@@ -627,7 +627,7 @@ def mcp_command(
     except ImportError:
         typer.echo(
             "MCP support is optional. Install it with: brew install jthingelstad/tap/mb "
-            "or uv tool install --from git+https://github.com/jthingelstad/mb 'mb[mcp]'",
+            "or uv tool install 'mb[mcp] @ git+https://github.com/jthingelstad/mb'",
             err=True,
         )
         raise typer.Exit(1) from None

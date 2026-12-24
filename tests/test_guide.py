@@ -18,3 +18,15 @@ def test_guide_uses_real_draft_listing_and_recovery_commands():
     for command in ("mb post publish", "mb post replies", "mb mcp", "mb doctor", "--resolve"):
         assert command in GUIDE_TEXT, command
     assert "candidate" not in GUIDE_TEXT.lower()
+
+
+def test_guide_names_every_top_level_command():
+    """A command an agent can run but the guide never mentions is a gap in the guide."""
+    import typer.main
+
+    root = typer.main.get_command(app)
+    hidden = {"guide", "mcp"}
+    for name, command in root.commands.items():
+        if name in hidden or command.hidden:
+            continue
+        assert f"mb {name}" in GUIDE_TEXT, f"mb guide does not mention `mb {name}`"

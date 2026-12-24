@@ -15,7 +15,7 @@ The formula includes MCP support. Supported platforms are Apple Silicon Macs on 
 ### uv
 
 ```bash
-uv tool install --from git+https://github.com/jthingelstad/mb 'mb[mcp]'
+uv tool install 'mb[mcp] @ git+https://github.com/jthingelstad/mb'
 ```
 
 Requires Python 3.11 or later. Drop `[mcp]` if you only want the CLI.
@@ -52,7 +52,7 @@ mb auth - --blog https://you.micro.blog/     # and set the profile's blog
 `mb auth TOKEN` also works but leaves the token in shell history. Check the result with:
 
 ```bash
-mb whoami    # account and blog
+mb whoami    # the signed-in account
 mb doctor    # full read-only health check
 ```
 
@@ -179,7 +179,7 @@ Global options go before or after the command:
 
 ```text
 mb auth [-|TOKEN] [--blog URL]      Guided setup in a terminal; - reads the token from stdin
-mb whoami                           Signed-in account and blog
+mb whoami                           Signed-in account and its default site
 mb profiles                         Configured profiles
 mb blogs                            Blogs this token can post to
 mb doctor [--offline]               Read-only health check; exit 1 on any error
