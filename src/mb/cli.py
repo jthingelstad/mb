@@ -267,8 +267,15 @@ def _pick_blog(token: str, current: str | None) -> str | None:
         d for d in result["data"].get("destination", []) if isinstance(d, dict) and d.get("uid")
     ]
     if len(destinations) <= 1:
-        if destinations:
-            _say(f"Blog: {destinations[0]['uid']}")
+        if not destinations:
+            return current
+        only = destinations[0]["uid"]
+        _say(f"Blog: {only}")
+        # A profile re-authorized with another account's token must not keep the
+        # old account's blog. With nothing saved, leave it unset: the account's
+        # one blog is its default.
+        if current and current.rstrip("/") != only.rstrip("/"):
+            return only
         return current
     _say("This account can post to several blogs:")
     for index, destination in enumerate(destinations, 1):

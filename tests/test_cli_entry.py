@@ -333,7 +333,20 @@ def test_guided_auth_defaults_to_the_profile_blog_on_a_rerun():
     assert config.get_blog() == "https://one.example/" and config.get_token() == GOOD
 
 
-def test_guided_auth_with_blog_option_skips_the_picker():
+def test_guided_auth_drops_a_saved_blog_the_new_account_does_not_have():
+    config.save_config(token="old", blog="https://one.example/")
+    only = [{"uid": "https://solo.example/", "name": "Solo"}]
+    result = guided(["auth"], f"{GOOD}\n", blogs=only)
+    assert result.exit_code == 0, result.output
+    assert config.get_blog() == "https://solo.example/"
+
+
+def test_guided_auth_with_one_blog_and_none_saved_leaves_blog_unset():
+    only = [{"uid": "https://solo.example/", "name": "Solo"}]
+    result = guided(["auth"], f"{GOOD}\n", blogs=only)
+    assert result.exit_code == 0, result.output
+    assert not config.get_blog()
+
     result = guided(["auth", "--blog", "https://two.example/"], f"{GOOD}\n", blogs=TWO_BLOGS)
     assert result.exit_code == 0, result.output
     assert "several blogs" not in result.stderr
