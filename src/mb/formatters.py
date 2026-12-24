@@ -715,6 +715,8 @@ def output_agent(data: dict) -> None:
             line += f" preview={payload['preview']}"
         if payload.get("verified") is False:
             line += " verified=false"
+            if payload.get("mismatched_fields"):
+                line += f" mismatched={','.join(payload['mismatched_fields'])}"
         print(line)
         return
 

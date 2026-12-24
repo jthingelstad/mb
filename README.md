@@ -230,7 +230,7 @@ mb post list [--drafts]
 mb post replies [-n N]                          Replies you have made
 ```
 
-`post edit --content` keeps the post's categories: micro.blog clears them when content is replaced on its own, so `mb` sends the ones the post has unless you pass `-c`.
+`post edit --content` keeps the post's categories: micro.blog clears them when content is replaced on its own, so `mb` sends the ones the post has unless you pass `-c`. After an edit `mb` reads the post back: `verified=false` means micro.blog accepted the edit but the post does not read as asked, and `mismatched` names the fields that differ.
 
 `post new` takes exactly one content source; with `--file`, a leading `# Heading` becomes the title. `-` reads from stdin.
 

@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import shlex
+from urllib.parse import urlparse
 from uuid import uuid4
 
 import typer
@@ -148,6 +149,10 @@ def extract_post_id(value: str) -> int | None:
     url_match = re.search(r"https?://\S+", value)
     if url_match:
         candidate = url_match.group(0).rstrip(").,!?]")
+        # Only micro.blog's own URLs end in its post IDs. A number at the end of any
+        # other site's URL would name someone else's post.
+        if urlparse(candidate).netloc.lower() not in {"micro.blog", "www.micro.blog"}:
+            return None
         last = candidate.rstrip("/").split("/")[-1]
         if last.isdigit():
             return int(last)

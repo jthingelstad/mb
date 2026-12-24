@@ -27,6 +27,8 @@ class Harness:
         self.unavailable = False
         self.draft = False
         self.categories = None
+        self.stored = None  # Properties the blog reads back, once a test sets them.
+        self.on_update = None  # What the blog does with an update it answered 204.
         self.media_root = tmp_path
 
     @property
@@ -62,6 +64,10 @@ class Harness:
                             ]
                         },
                     )
+                if self.stored is not None:
+                    return httpx.Response(
+                        200, json={"type": ["h-entry"], "properties": self.stored}
+                    )
                 return httpx.Response(
                     200,
                     json={
@@ -84,6 +90,8 @@ class Harness:
             if request.url.path.endswith("/media"):
                 return httpx.Response(201, headers={"Location": BLOG + "uploads/image.png"})
             if request.headers.get("Content-Type", "").startswith("application/json"):
+                if self.on_update:
+                    self.on_update(self.stored, json.loads(request.content)["replace"])
                 return httpx.Response(204)
             return httpx.Response(201, headers={"Location": blog + "created.html"})
 
@@ -544,3 +552,75 @@ def test_a_content_edit_of_a_post_without_categories_sends_none(tmp_path):
     result, data = harness.invoke(["post", "edit", URL, "--content", "Hello"])
     assert result.exit_code == 0 and data["outcome"] == "applied"
     assert json.loads(harness.writes[-1].content)["replace"] == {"content": ["Hello"]}
+
+
+def _stored():
+    return {"name": ["Title"], "content": ["old"], "category": ["AI"], "post-status": ["published"]}
+
+
+def test_an_edit_that_reads_back_is_verified_and_the_receipt_keeps_it(tmp_path):
+    harness = Harness(tmp_path)
+    harness.stored = _stored()
+    # The blog stores its own line endings and trims the end; that is not a mismatch.
+    harness.on_update = lambda post, sent: post.update(sent, content=["One\r\nTwo"])
+    args = ["post", "edit", URL, "--content", "One\nTwo\n", "--operation-id", "edit-1"]
+    _, first = harness.invoke(args)
+    assert first["outcome"] == "applied" and first["data"]["verified"] is True
+    assert "mismatched_fields" not in first["data"]
+    _, again = harness.invoke(args)
+    assert again["data"]["verified"] is True and len(harness.writes) == 1
+
+
+@pytest.mark.parametrize(
+    "drop,args,fields",
+    [
+        (lambda post, sent: None, ["--content", "New", "-t", "T"], ["content", "title"]),
+        (lambda post, sent: post.update(sent, category=[]), ["--content", "New"], ["categories"]),
+        (lambda post, sent: post.update(sent, name=[""]), ["--content", "New"], ["title"]),
+        (
+            lambda post, sent: post.update(sent, **{"post-status": ["draft"]}),
+            ["-t", "New"],
+            ["status"],
+        ),
+    ],
+)
+def test_an_edit_the_blog_accepts_but_does_not_apply_is_reported(tmp_path, drop, args, fields):
+    harness = Harness(tmp_path)
+    harness.stored = _stored()
+    harness.on_update = drop
+    result, data = harness.invoke(["post", "edit", URL, *args])
+    assert result.exit_code == 0 and data["outcome"] == "applied"
+    assert data["data"]["verified"] is False
+    assert data["data"]["mismatched_fields"] == fields
+
+
+def test_an_edit_that_cannot_be_read_back_is_unverified_without_naming_fields(tmp_path):
+    harness = Harness(tmp_path)
+    harness.stored = _stored()
+    harness.on_update = lambda post, sent: setattr(harness, "unavailable", True)
+    result, data = harness.invoke(["post", "edit", URL, "--content", "New"])
+    assert result.exit_code == 0 and data["outcome"] == "applied"
+    assert data["data"]["verified"] is False and "mismatched_fields" not in data["data"]
+
+
+@pytest.mark.parametrize(
+    "text,sent",
+    [
+        ("Hello", "@other Hello"),
+        ("@Other hello", "@Other hello"),
+        ("@other, hello", "@other, hello"),
+        ("@others hello", "@other @others hello"),
+        ("@other@example.social hello", "@other @other@example.social hello"),
+    ],
+)
+def test_a_reply_always_mentions_exactly_the_author(tmp_path, text, sent):
+    harness = Harness(tmp_path)
+    harness.invoke(["post", "reply", "12", text])
+    assert parse_qs(harness.writes[-1].content.decode())["content"] == [sent]
+
+
+def test_a_reply_never_takes_a_post_id_from_another_sites_url(tmp_path):
+    harness = Harness(tmp_path)
+    result, data = harness.invoke(["post", "reply", "https://example.com/posts/12", "Hello"])
+    assert result.exit_code != 0 and not data["ok"]
+    assert not harness.writes

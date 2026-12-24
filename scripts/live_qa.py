@@ -324,7 +324,7 @@ def cli_write_cycle() -> None:
         refused(
             "an empty edit", "post", "edit", url, "--content", "", "--operation-id", f"{op}-empty"
         )
-        cli(
+        edit = cli(
             "post",
             "edit",
             url,
@@ -335,6 +335,7 @@ def cli_write_cycle() -> None:
             "--operation-id",
             f"{op}-edit",
         )
+        step("cli edit reads back as asked", data(edit).get("verified") is True, str(data(edit)))
         source = get(url)
         step(
             "cli edit visible",

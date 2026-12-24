@@ -239,7 +239,7 @@ async def mcp_write_cycle() -> None:
                 draft = await call(session, schemas, "post_get", {"identifier": url})
                 status = (draft.get("data") or {}).get("properties", {}).get("post-status")
                 step("new post is a draft", status == ["draft"], str(status))
-                await call(
+                edit = await call(
                     session,
                     schemas,
                     "post_edit",
@@ -249,6 +249,8 @@ async def mcp_write_cycle() -> None:
                         "operation_id": f"smoke-{RUN}-edit",
                     },
                 )
+                report = edit.get("data") or {}
+                step("edit reads back as asked", report.get("verified") is True, str(report))
                 edited = await call(session, schemas, "post_get", {"identifier": url})
                 data = edited.get("data") or {}
                 content = " ".join(data.get("properties", {}).get("content") or [])

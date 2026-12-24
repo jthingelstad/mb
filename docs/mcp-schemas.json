@@ -1501,6 +1501,9 @@
             },
             "id": {
               "type": "string"
+            },
+            "verified": {
+              "type": "boolean"
             }
           },
           "required": [],
@@ -1663,6 +1666,15 @@
             },
             "id": {
               "type": "string"
+            },
+            "verified": {
+              "type": "boolean"
+            },
+            "mismatched_fields": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [],
