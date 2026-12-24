@@ -62,6 +62,23 @@ class TestGetUsername:
 
 
 class TestCheckpoint:
+    def test_a_non_numeric_checkpoint_is_a_config_error_naming_the_key(self, tmp_path):
+        import pytest
+
+        from mb.config import ConfigError
+
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            '[default]\ntoken = "t"\ncheckpoint = "abc"\ncatchup_checkpoint = "x"\n'
+        )
+        with patch("mb.config.CONFIG_FILE", config_file):
+            with pytest.raises(ConfigError, match="non-numeric checkpoint"):
+                get_checkpoint()
+            with pytest.raises(ConfigError, match="catchup_checkpoint"):
+                get_named_checkpoint("catchup")
+            with pytest.raises(ConfigError, match="non-numeric"):
+                list_named_checkpoints()
+
     def test_get_checkpoint_returns_none_when_missing(self, tmp_path):
         config_dir = tmp_path / ".config" / "mb"
         config_dir.mkdir(parents=True)
