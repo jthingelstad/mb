@@ -47,15 +47,22 @@ class MicroblogClient:
 
     # ── helpers ──────────────────────────────────────────────
 
-    def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
-        """Contain transport failures without leaking request headers or credential values."""
+    def _request(
+        self, method: str, path: str, *, reads: bool | None = None, **kwargs
+    ) -> httpx.Response:
+        """Contain transport failures without leaking request headers or credential values.
+
+        A lost read changed nothing. Pass reads=True for the POST endpoints that only read,
+        so a timeout there is never reported as a write that may have gone through.
+        """
+        reads = method == "GET" if reads is None else reads
         try:
             return self._client.request(method, path, **kwargs)
         except httpx.HTTPError as exc:
             before_send = isinstance(
                 exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
             )
-            outcome = "not_applied" if method == "GET" or before_send else "unknown"
+            outcome = "not_applied" if reads or before_send else "unknown"
             return httpx.Response(
                 599,
                 extensions={
@@ -116,7 +123,7 @@ class MicroblogClient:
 
     def verify_token(self) -> dict:
         """POST /account/verify — returns user info if token is valid."""
-        resp = self._request("POST", "/account/verify", data={"token": self.token})
+        resp = self._request("POST", "/account/verify", reads=True, data={"token": self.token})
         # This endpoint reports invalid credentials in a JSON error with HTTP 200.
         return self._handle_response(resp, error_code=401)
 
@@ -552,10 +559,14 @@ class MicroblogClient:
     # Micropub addresses pages by URL, and two pages can share one (a built-in About
     # and a custom About both live at /about/). XML-RPC addresses them by ID.
 
-    def _xmlrpc(self, method: str, *params) -> dict:
+    def _xmlrpc(self, method: str, *params, reads: bool = False) -> dict:
         body = xmlrpc.client.dumps(params, methodname=method, allow_none=False)
         resp = self._request(
-            "POST", "/xmlrpc", content=body.encode(), headers={"Content-Type": "text/xml"}
+            "POST",
+            "/xmlrpc",
+            reads=reads,
+            content=body.encode(),
+            headers={"Content-Type": "text/xml"},
         )
         if "mb_error" in resp.extensions:
             return resp.extensions["mb_error"]
@@ -587,10 +598,12 @@ class MicroblogClient:
         return {"ok": True, "data": value}
 
     def pages_list(self, site_id: int, username: str, count: int, offset: int) -> dict:
-        return self._xmlrpc("microblog.getPages", site_id, username, self.token, count, offset)
+        return self._xmlrpc(
+            "microblog.getPages", site_id, username, self.token, count, offset, reads=True
+        )
 
     def page_get(self, page_id: int, username: str) -> dict:
-        return self._xmlrpc("microblog.getPage", page_id, username, self.token)
+        return self._xmlrpc("microblog.getPage", page_id, username, self.token, reads=True)
 
     def page_create(self, site_id: int, username: str, page: dict) -> dict:
         return self._xmlrpc("microblog.newPage", site_id, username, self.token, page)

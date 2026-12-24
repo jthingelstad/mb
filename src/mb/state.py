@@ -53,6 +53,30 @@ class StateStore:
         finally:
             db.close()
 
+    def _open(self, mode: str):
+        return sqlite3.connect(self.path.as_uri() + f"?mode={mode}", uri=True)
+
+    @contextmanager
+    def _reader(self):
+        """A read-only connection, after rolling back what a killed writer left.
+
+        A process killed inside a commit leaves a rollback journal. SQLite undoes it on
+        the next open that may write; a read-only open fails instead, and every write
+        reads its receipt first, so without this nothing could write again.
+        """
+        db = self._open("ro")
+        try:
+            try:
+                db.execute("SELECT 1 FROM sqlite_master").fetchone()
+            except sqlite3.OperationalError:
+                db.close()
+                with closing(self._open("rw")) as recovery:
+                    recovery.execute("SELECT 1 FROM sqlite_master").fetchone()
+                db = self._open("ro")
+            yield db
+        finally:
+            db.close()
+
     def cursor(self, scope: str) -> tuple[str | None, int]:
         record = self.cursor_record(scope)
         return record["value"], record["revision"]
@@ -102,17 +126,17 @@ class StateStore:
     def cursor_record(self, scope: str) -> dict:
         if not self.path.exists():
             return {"value": None, "revision": 0, "scheme": None}
-        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+        with self._reader() as db:
             return self._cursor_record(db, scope)
 
     def summary(self) -> dict:
         """Read-only overview for diagnostics: unresolved receipts and checkpoint schemes.
 
-        Never creates, migrates or locks the file; a missing file reads as empty.
+        Never creates or migrates the file; a missing file reads as empty.
         """
         if not self.path.exists():
             return {"operations": [], "cursors": []}
-        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+        with self._reader() as db:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             operations = (
                 [
@@ -164,7 +188,7 @@ class StateStore:
     def _operation_row(self, scope: str, operation_id: str):
         if not self.path.exists():
             return None
-        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+        with self._reader() as db:
             tables = db.execute("SELECT name FROM sqlite_master WHERE name='operations'").fetchone()
             return (
                 db.execute(
@@ -197,7 +221,7 @@ class StateStore:
         """Read the newest claimed receipt in one verified scope without changing state."""
         if not self.path.exists():
             return None
-        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+        with self._reader() as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='operations'").fetchone():
                 return None
             row = db.execute(
