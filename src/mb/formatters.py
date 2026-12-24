@@ -109,11 +109,11 @@ def output_human(data: dict) -> None:
     """Print rich-formatted output for humans."""
     console = Console()
     if not data.get("ok"):
-        console.print(f"[red]Error:[/red] {data.get('error', 'Unknown error')}")
+        console.print(f"[red]Error:[/red] {escape(str(data.get('error', 'Unknown error')))}")
         if data.get("outcome"):
-            console.print(f"outcome={data['outcome']}")
+            console.print(f"outcome={data['outcome']}", markup=False)
         if data.get("operation_id"):
-            console.print(f"operation_id={data['operation_id']}")
+            console.print(f"operation_id={data['operation_id']}", markup=False)
         if data.get("recovery_command"):
             console.print(data["recovery_hint"], markup=False)
             console.print(f"Inspect: {data['recovery_command']}", markup=False)
@@ -169,9 +169,9 @@ def output_human(data: dict) -> None:
         return
 
     if isinstance(payload, dict) and payload.get("kind") == "upload":
-        console.print(f"[green]Uploaded[/green] {payload.get('url', '')}")
+        console.print(f"[green]Uploaded[/green] {escape(str(payload.get('url', '')))}")
         if payload.get("source"):
-            console.print(f"  Source: {payload['source']}")
+            console.print(f"  Source: {payload['source']}", markup=False)
         return
 
     if isinstance(payload, dict) and payload.get("kind") == "discover_collections":
@@ -205,9 +205,11 @@ def output_human(data: dict) -> None:
 
     if isinstance(payload, dict) and payload.get("kind") == "checkpoint":
         if payload.get("cleared"):
-            console.print(f"[green]Cleared[/green] {payload.get('name', '')}")
+            console.print(f"[green]Cleared[/green] {escape(str(payload.get('name', '')))}")
         else:
-            console.print(f"{payload.get('name', '')}: {payload.get('checkpoint', '')}")
+            console.print(
+                f"{payload.get('name', '')}: {payload.get('checkpoint', '')}", markup=False
+            )
         return
 
     if isinstance(payload, dict) and payload.get("kind") == "heartbeat":
@@ -221,7 +223,7 @@ def output_human(data: dict) -> None:
         summary += f" latest={latest_id}"
         if payload.get("advanced"):
             summary += " [saved]"
-        console.print(f"[bold]{summary}[/bold]")
+        console.print(f"[bold]{escape(str(summary))}[/bold]")
         console.print(
             f"  Timeline: {payload.get('new_timeline_count', 0)} new"
             f"  Mentions: {payload.get('new_mentions_count', 0)} new"
@@ -246,8 +248,8 @@ def output_human(data: dict) -> None:
         summary += f" latest={latest_id}"
         if payload.get("advanced"):
             summary += " [saved]"
-        console.print(f"[bold]{summary}[/bold]")
-        console.print(f"  New: {payload.get('new_count', 0)}")
+        console.print(f"[bold]{escape(str(summary))}[/bold]")
+        console.print(f"  New: {payload.get('new_count', 0)}", markup=False)
         items = payload.get("items", [])
         if items:
             _human_post_table(console, "Posts", items)
@@ -261,8 +263,8 @@ def output_human(data: dict) -> None:
             summary += f" checkpoint={payload['checkpoint']}"
         if payload.get("advanced"):
             summary += " [saved]"
-        console.print(f"[bold]{summary}[/bold]")
-        console.print(f"  New: {payload.get('new_count', 0)}")
+        console.print(f"[bold]{escape(str(summary))}[/bold]")
+        console.print(f"  New: {payload.get('new_count', 0)}", markup=False)
         filters = payload.get("filters", {})
         filter_bits = []
         if filters.get("all"):
@@ -274,7 +276,7 @@ def output_human(data: dict) -> None:
         if filters.get("max_age_days") is not None:
             filter_bits.append(f"max_age_days={filters['max_age_days']}")
         if filter_bits:
-            console.print(f"  Filters: {' '.join(filter_bits)}")
+            console.print(f"  Filters: {' '.join(filter_bits)}", markup=False)
         items = payload.get("items", [])
         if not items:
             console.print("[dim]No inbox items.[/dim]")
@@ -304,9 +306,9 @@ def output_human(data: dict) -> None:
         for entry in posts:
             author = entry.get("author_username") or "?"
             content = entry.get("content_text", "")
-            console.print(f"@{author} [{entry.get('id', '?')}] {content}")
+            console.print(f"@{author} [{entry.get('id', '?')}] {content}", markup=False)
             for item in entry.get("conversation_items", []):
-                console.print(f"  {_agent_post_line(item)}")
+                console.print(f"  {_agent_post_line(item)}", markup=False)
         for entry in errors:
             console.print(
                 f"  {entry.get('identifier', '?')} error={entry.get('error', 'lookup error')}"
@@ -320,9 +322,9 @@ def output_human(data: dict) -> None:
             return
         for entry in payload:
             if isinstance(entry, dict) and "username" in entry:
-                console.print(f"  @{entry['username']}")
+                console.print(f"  @{entry['username']}", markup=False)
             else:
-                console.print(f"  {entry}")
+                console.print(f"  {entry}", markup=False)
         return
 
     if isinstance(payload, dict) and "results" in payload and "action" in payload:
@@ -332,9 +334,9 @@ def output_human(data: dict) -> None:
         )
         for entry in payload.get("results", []):
             status = "[green]ok[/green]" if entry.get("ok") else "[red]error[/red]"
-            console.print(f"  {status} @{entry.get('username', '?')}")
+            console.print(f"  {status} @{escape(str(entry.get('username', '?')))}")
             if entry.get("error"):
-                console.print(f"    {entry['error']}")
+                console.print(f"    {entry['error']}", markup=False)
         return
 
     if isinstance(payload, dict) and "users" in payload:
@@ -416,11 +418,11 @@ def output_human(data: dict) -> None:
 
     # User info
     if "username" in payload and "avatar" in payload:
-        console.print(f"[bold]{payload['username']}[/bold]")
+        console.print(f"[bold]{escape(str(payload['username']))}[/bold]")
         if payload.get("name"):
-            console.print(f"  Name: {payload['name']}")
+            console.print(f"  Name: {payload['name']}", markup=False)
         if payload.get("url"):
-            console.print(f"  URL: {payload['url']}")
+            console.print(f"  URL: {payload['url']}", markup=False)
         return
 
     # Post list (items array)
