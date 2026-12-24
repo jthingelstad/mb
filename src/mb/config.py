@@ -79,6 +79,21 @@ def get_blog(profile: str = DEFAULT_PROFILE) -> str | None:
     return _get_profile(_load_config_file(), profile).get("blog")
 
 
+def get_former_hosts(profile: str = DEFAULT_PROFILE) -> tuple[str, ...]:
+    """Return hostnames the blog used to answer on (MB_FORMER_HOSTS or the profile).
+
+    Micro.blog keeps a post's URL as it was when the post was written, so posts
+    from before a domain change stay addressed by the old hostname.
+    """
+    raw = os.environ.get("MB_FORMER_HOSTS")
+    if raw is not None:
+        values: list = raw.split(",")
+    else:
+        stored = _get_profile(_load_config_file(), profile).get("former_hosts", [])
+        values = stored if isinstance(stored, list) else []
+    return tuple(v.strip().lower() for v in values if isinstance(v, str) and v.strip())
+
+
 def list_profiles() -> list[dict]:
     """Return all configured profiles with their settings (token masked)."""
     config = _load_config_file()
