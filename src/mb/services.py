@@ -84,6 +84,14 @@ def reply_content(client: MicroblogClient, post_id: int, content: str) -> dict:
     return {"ok": True, "data": {"content": content}}
 
 
+def _comparable_body(text: str) -> str:
+    """Markdown source without what a round trip may change: line endings and outer blank lines.
+
+    The first line keeps its indentation, which decides between prose and a code block.
+    """
+    return re.sub(r"\A(?:[ \t]*\n)+", "", text.replace("\r\n", "\n")).rstrip()
+
+
 def source_hash(data: dict) -> str:
     return StateStore.fingerprint(
         "post_source", {"type": data.get("type"), "properties": data.get("properties", {})}
@@ -1077,7 +1085,11 @@ class MicroblogService:
 
         def text(value) -> str:
             value = value[0] if isinstance(value, list) and value else value
-            return value.replace("\r\n", "\n").strip() if isinstance(value, str) else ""
+            return value.strip() if isinstance(value, str) else ""
+
+        def body(value) -> str:
+            value = value[0] if isinstance(value, list) and value else value
+            return _comparable_body(value) if isinstance(value, str) else ""
 
         def names(value) -> set[str]:
             return {str(v).casefold() for v in value} if isinstance(value, list) else set()
@@ -1088,7 +1100,7 @@ class MicroblogService:
         now = after["data"]["properties"]
         wrong = []
         for field, key, read in (
-            ("content", "content", text),
+            ("content", "content", body),
             ("title", "name", text),
             ("categories", "category", names),
         ):
@@ -1152,7 +1164,7 @@ class MicroblogService:
         page = normalize_page(after["data"])
         page["verified"] = (
             page["title"] == wanted["title"]
-            and page["content"].strip() == wanted["description"].strip()
+            and _comparable_body(page["content"]) == _comparable_body(wanted["description"])
             and page["navigation"] == bool(wanted["is_navigation"])
         )
         return {"ok": True, "data": page}
