@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 from mb.api import MicroblogClient
@@ -77,7 +78,8 @@ def reply_content(client: MicroblogClient, post_id: int, content: str) -> dict:
     )
     if not username:
         return failure("Post not found in conversation", 404, outcome="not_applied")
-    if not content.lstrip().startswith(f"@{username}"):
+    # "@jam" must not count as addressed by "@jamie", and usernames ignore case.
+    if not re.match(rf"@{re.escape(username)}(?![\w-]|[.@]\w)", content.lstrip(), re.IGNORECASE):
         content = f"@{username} {content}"
     return {"ok": True, "data": {"content": content}}
 
@@ -181,6 +183,7 @@ class _ClaimedWrite:
     reply_content: str | None
     page: dict | None = None
     kept_categories: list[str] | None = None
+    before: dict | None = None
 
 
 _HOSTNAME = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}"
@@ -946,6 +949,7 @@ class MicroblogService:
             media = metadata, content
         target = None
         kept_categories = None
+        before = None
         if action in {"post_edit", "post_delete", "post_publish"}:
             resolved = self.resolve_url(arguments["identifier"])
             if not resolved["ok"]:
@@ -956,6 +960,7 @@ class MicroblogService:
             source = self.client.micropub_get(target)
             if not source["ok"]:
                 return source
+            before = source["data"].get("properties", {})
             if (
                 action == "post_edit"
                 and arguments.get("content") is not None
@@ -963,7 +968,7 @@ class MicroblogService:
             ):
                 # Micro.blog clears a post's categories when its content is replaced
                 # on its own, so a content edit sends the categories the post has.
-                current = source["data"].get("properties", {}).get("category")
+                current = before.get("category")
                 if isinstance(current, list) and all(isinstance(c, str) for c in current):
                     kept_categories = current or None
             if action == "post_publish":
@@ -1014,6 +1019,7 @@ class MicroblogService:
             reply_content=reply["data"]["content"] if reply else None,
             page=page,
             kept_categories=kept_categories,
+            before=before,
         )
 
     def _send(self, action: str, claimed: "_ClaimedWrite") -> dict:
@@ -1045,7 +1051,14 @@ class MicroblogService:
             fields = {k: v for k, v in arguments.items() if k != "identifier"}
             if claimed.kept_categories is not None:
                 fields["categories"] = claimed.kept_categories
-            return self.client.micropub_update(target, **fields)
+            result = self.client.micropub_update(target, **fields)
+            if not result["ok"]:
+                return result
+            wrong = self._edit_mismatches(target, claimed.before or {}, fields)
+            checked: dict[str, Any] = {"verified": wrong == []}
+            if wrong:
+                checked["mismatched_fields"] = wrong
+            return {**result, "data": {**result["data"], **checked}}
         if action == "post_publish":
             assert target is not None
             return self.client.micropub_publish(target)
@@ -1055,6 +1068,36 @@ class MicroblogService:
         if action in PAGE_ACTIONS:
             return self._send_page(action, claimed)
         return failure("Unknown write operation")
+
+    def _edit_mismatches(self, target: str, before: dict, fields: dict) -> list[str] | None:
+        """Fields that do not read back as asked, or that changed unasked; None if unreadable.
+
+        Micro.blog answers an update with 2xx even when it drops or clears a field.
+        """
+
+        def text(value) -> str:
+            value = value[0] if isinstance(value, list) and value else value
+            return value.replace("\r\n", "\n").strip() if isinstance(value, str) else ""
+
+        def names(value) -> set[str]:
+            return {str(v).casefold() for v in value} if isinstance(value, list) else set()
+
+        after = self.client.micropub_get(target)
+        if not after["ok"]:
+            return None
+        now = after["data"]["properties"]
+        wrong = []
+        for field, key, read in (
+            ("content", "content", text),
+            ("title", "name", text),
+            ("categories", "category", names),
+        ):
+            wanted = fields[field] if fields.get(field) is not None else before.get(key)
+            if read(now.get(key)) != read(wanted):
+                wrong.append(field)
+        if text(now.get("post-status")) != text(before.get("post-status")):
+            wrong.append("status")
+        return wrong
 
     def _send_page(self, action: str, claimed: "_ClaimedWrite") -> dict:
         arguments, username = claimed.arguments, claimed.identity["username"]
@@ -1180,7 +1223,7 @@ class MicroblogService:
         }
         if result.get("data", {}).get("processing_pending") is not None:
             stored["data"]["processing_pending"] = result["data"]["processing_pending"]
-        # A page write that Micro.blog acknowledged but the read-back did not confirm
+        # An edit or page write that Micro.blog acknowledged but the read-back did not confirm
         # must still say so when a retry or operation-status returns this receipt.
         if isinstance(result.get("data", {}).get("verified"), bool):
             stored["data"]["verified"] = result["data"]["verified"]

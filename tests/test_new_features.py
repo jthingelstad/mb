@@ -95,6 +95,10 @@ class TestExtractPostId:
     def test_agent_format_line(self):
         assert _extract_post_id("[85444185] @alice (2h): Hello") == 85444185
 
+    def test_other_sites_url_ending_in_a_number(self):
+        assert _extract_post_id("https://example.com/posts/123") is None
+        assert _extract_post_id("https://micro.blog.example.com/alice/123") is None
+
     def test_blog_url_non_numeric(self):
         """Blog URLs with slug paths should return None."""
         assert _extract_post_id("https://alice.micro.blog/2026/02/28/hello.html") is None

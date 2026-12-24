@@ -262,7 +262,10 @@ DATA_SCHEMAS: dict[str, dict] = {
     ),
     "post_create": _WRITE,
     "post_reply": _WRITE,
-    "post_edit": _WRITE,
+    "post_edit": _obj(
+        {},
+        {"url": _STR, "id": _STR, "verified": _BOOL, "mismatched_fields": _items(_STR)},
+    ),
     "post_delete": _WRITE,
     "post_publish": _obj({}, {"url": _STR, "id": _STR, "draft_url": _STR}),
     "media_upload": _obj(
@@ -279,7 +282,7 @@ DATA_SCHEMAS: dict[str, dict] = {
         {"checkpoint": _STR, "revision": _INT, "already_applied": _BOOL},
         {"rebaselined": _BOOL, "previous_checkpoint": _NSTR},
     ),
-    "operation_status": _obj({}, {"url": _STR, "id": _STR}),
+    "operation_status": _obj({}, {"url": _STR, "id": _STR, "verified": _BOOL}),
 }
 
 

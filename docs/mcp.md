@@ -88,6 +88,8 @@ Receipt scopes: Micropub writes (create, edit, delete, publish, upload) are scop
 
 Edit, delete and publish take an exact post URL or a native numeric ID. The resolved URL must belong to the selected blog and its Micropub source must load before anything is sent. A custom domain returned for the destination is accepted; ambiguous aliases and path traversal are refused. The CLI's `former_hosts` setting (hostnames a blog used to answer on) does not apply to `mb mcp`. Replies use the native reply API and prepend the recipient's mention.
 
+After an edit, `mb` reads the post back, because Micro.blog can accept an update and drop or clear a field. `post_edit` returns `verified`, and `mismatched_fields` when something differs: a requested field that did not land, or a title, category list or status that changed without being asked. `verified: false` with no `mismatched_fields` means the post could not be read back. The receipt keeps `verified`.
+
 To publish a draft, review `post_get` and pass its `source_hash` to `post_publish`. `mb` rereads the source, requires it to still be a draft with the same hash, and changes only `post-status`. The remote API has no compare-and-swap, so an edit landing between that check and the write is still possible. Micro.blog gives a draft a new URL when it is published and retires the old one: the result's `url` is where the post now lives, and `draft_url` is the old one. Use `url` for any later read, edit or delete.
 
 ### CLI and MCP
