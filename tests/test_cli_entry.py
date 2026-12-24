@@ -492,7 +492,11 @@ def test_poll_keeps_the_suggested_wait_within_bounds(suggested, slept):
 
 def test_poll_asks_for_at_most_fifty_posts():
     _, _, _, client = _poll([{"ok": True, "data": {"count": 400, "check_seconds": 30}}])
-    assert client.get_timeline.call_args.kwargs == {"count": 50, "since_id": 10}
+    assert client.get_timeline.call_args.kwargs == {
+        "count": 50,
+        "since_id": 10,
+        "before_id": None,
+    }
 
 
 def test_poll_stops_when_the_token_is_refused():
@@ -507,3 +511,33 @@ def test_poll_keeps_going_after_a_passing_failure():
     busy = {"ok": False, "error": "Server error", "code": 503}
     result, events, sleeps, _ = _poll([busy, busy], rounds=2)
     assert result.exit_code == 0 and len(events) == 2 and sleeps == [30, 30]
+
+
+def test_poll_reads_every_new_post_when_there_are_more_than_one_page():
+    client = Mock()
+    client.check_timeline.return_value = {"ok": True, "data": {"count": 120, "check_seconds": 30}}
+
+    def timeline(count, since_id, before_id):
+        newest = 130 if before_id is None else before_id - 1
+        ids = [i for i in range(newest, since_id, -1)][:count]
+        return {"ok": True, "data": {"items": [{"id": i} for i in ids]}}
+
+    client.get_timeline.side_effect = timeline
+    with patch("mb.cli.get_client", return_value=client), patch("time.sleep") as sleep:
+        sleep.side_effect = KeyboardInterrupt
+        result = runner.invoke(app, ["poll", "--since", "10"])
+    data = json.loads(result.stdout.splitlines()[1])["data"]
+    assert [p["id"] for p in data["posts"]] == list(range(130, 10, -1))
+    assert "truncated" not in data
+
+
+def test_poll_says_when_it_stopped_before_the_oldest_new_post():
+    from mb.cli import _posts_since
+
+    client = Mock()
+    client.get_timeline.side_effect = lambda count, since_id, before_id: {
+        "ok": True,
+        "data": {"items": [{"id": i} for i in range((before_id or 10**6) - 1, 0, -1)[:count]]},
+    }
+    data = _posts_since(client, 1, pages=3)["data"]
+    assert len(data["items"]) == 150 and data["truncated"] is True

@@ -583,14 +583,16 @@ def poll(
                 count = count if isinstance(count, int) and count > 0 else 0
                 emit({"ok": True, "data": {"new_count": count, "check_seconds": poll_interval}})
                 if count:
-                    # The timeline serves at most 50 posts a call; the rest come next round.
-                    tl = client.get_timeline(count=min(count, 50), since_id=current_since)
+                    tl = _posts_since(client, current_since)
                     if tl["ok"]:
-                        items = tl["data"].get("items", [])
+                        items = tl["data"]["items"]
                         if items:
                             # Update since_id to the newest post
                             current_since = items[0].get("id", current_since)
-                            emit({"ok": True, "data": {"posts": items}})
+                            event = {"posts": items}
+                            if tl["data"]["truncated"]:
+                                event["truncated"] = True
+                            emit({"ok": True, "data": event})
                     else:
                         emit(tl)
                         result = tl
@@ -602,6 +604,29 @@ def poll(
             time.sleep(poll_interval)
     except KeyboardInterrupt:
         pass
+
+
+def _posts_since(client: MicroblogClient, since: int, pages: int = 10) -> dict:
+    """Every post newer than `since`, newest first.
+
+    The timeline serves the newest 50 at a time, so older new posts are read page by page:
+    moving `since` to the newest post after one page would skip the rest for good.
+    """
+    posts: list[dict] = []
+    seen: set[str] = set()
+    before = None
+    for _ in range(pages):
+        page = client.get_timeline(count=50, since_id=since, before_id=before)
+        if not page["ok"]:
+            return page
+        raw = page["data"].get("items", [])
+        fresh = [i for i in raw if str(i.get("id")) not in seen]
+        seen.update(str(i.get("id")) for i in fresh)
+        posts += fresh
+        if len(raw) < 50 or not fresh:
+            return {"ok": True, "data": {"items": posts, "truncated": False}}
+        before = raw[-1].get("id")
+    return {"ok": True, "data": {"items": posts, "truncated": True}}
 
 
 def _poll_seconds(suggested: object, fallback: int) -> int:
