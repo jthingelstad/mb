@@ -95,6 +95,11 @@ def edit_page(
     nav: bool | None = typer.Option(
         None, "--nav/--no-nav", help="Show or hide the page in the blog's menu"
     ),
+    source_hash: str | None = typer.Option(
+        None,
+        "--source-hash",
+        help="source_hash from page get; refuse the edit if the page changed since",
+    ),
     operation_id: str | None = _OPERATION_ID,
 ):
     """Edit a page. Fields left out stay as they are."""
@@ -113,7 +118,13 @@ def edit_page(
             get_service(ctx),
             "page_edit",
             operation_id,
-            dict(page_id=page_id, title=title, content=body, navigation=nav),
+            dict(
+                page_id=page_id,
+                title=title,
+                content=body,
+                navigation=nav,
+                source_hash=source_hash,
+            ),
         ),
         fmt,
     )

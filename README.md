@@ -222,13 +222,15 @@ mb post new [TEXT|-] [--content TEXT] [--file post.md] [-t TITLE] [--draft]
             [--photo-url URL --alt TEXT] [-c CATEGORY]... [--dry-run] [--operation-id ID]
 mb post short [TEXT|-] [same options, no title] [--strict-300]
 mb post get ID|URL                              Includes source_hash
-mb post edit ID|URL [--content TEXT] [-t TITLE] [-c CATEGORY]... [--operation-id ID]
+mb post edit ID|URL [--content TEXT] [-t TITLE] [-c CATEGORY]... [--source-hash HASH] [--operation-id ID]
 mb post reply ID|URL TEXT|- [--operation-id ID]
 mb post delete ID|URL [--operation-id ID]
 mb post publish ID|URL --source-hash HASH [--operation-id ID]   Publish a reviewed draft
 mb post list [--drafts]
 mb post replies [-n N]                          Replies you have made
 ```
+
+`--source-hash` on `post edit` and `page edit` takes the `source_hash` that `post get` or `page get` printed, and refuses the edit (409, nothing sent) if someone changed the post or page since. It is optional; agents should always pass it.
 
 `post edit --content` keeps the post's categories: micro.blog clears them when content is replaced on its own, so `mb` sends the ones the post has unless you pass `-c`. After an edit `mb` reads the post back: `verified=false` means micro.blog accepted the edit but the post does not read as asked, and `mismatched` names the fields that differ.
 
@@ -257,7 +259,7 @@ mb page list                          IDs, menu and built-in flags; marks pages 
 mb page get ID
 mb page new --title TITLE --content TEXT|- [--no-nav] [--operation-id ID]
 mb page new --file PAGE.md            First # heading is the title
-mb page edit ID [--title T] [--content TEXT|-] [--file F] [--nav|--no-nav] [--operation-id ID]
+mb page edit ID [--title T] [--content TEXT|-] [--file F] [--nav|--no-nav] [--source-hash HASH] [--operation-id ID]
 mb page delete ID [--operation-id ID]
 ```
 

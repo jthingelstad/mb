@@ -124,7 +124,7 @@ mb post short --strict-300 "Short text" --operation-id example-5
 mb post new --dry-run "Text"
 mb media upload image.jpg --alt "Description" --operation-id example-6
 mb post new "Text" --photo-url https://cdn.micro.blog/... --alt "Description" --operation-id example-7
-mb post edit <id-or-url> --content "Updated" --operation-id example-8
+mb post edit <id-or-url> --content "Updated" --source-hash HASH --operation-id example-8
 mb post reply <id-or-url> "Reply text" --operation-id example-9
 mb post publish <url> --source-hash HASH --operation-id example-10
 ```
@@ -139,7 +139,7 @@ mb blog posts
 mb blog search "query"
 mb page list
 mb page get 975712
-mb page edit 975712 --content - --operation-id about-2026-12 < about.md
+mb page edit 975712 --content - --source-hash HASH --operation-id about-2026-12 < about.md
 mb discover --list
 mb discover --collection books
 mb user show <username>
@@ -163,6 +163,7 @@ mb unfollow <username|->
 - Use one persistent state file (`--state-file`) shared with any MCP client on the same account.
 - After `outcome=unknown`, run the printed `mb operation-status ...` command (or `mb operation-status --latest`) and read back from micro.blog. Do not resend. Recording the verified outcome with `mb operation-status ID --resolve applied|not_applied` is the human's decision; propose it, don't run it on your own judgment.
 - `mb doctor` lists pending and unknown receipts with resolve hints.
+- Always pass `--source-hash` when you edit: the `source_hash` from the `post get` or `page get` you worked from. If the post or page changed since, `mb` answers 409 and sends nothing; read it again and redo the edit on the new text, never by dropping the option.
 - Edit, delete and publish need an exact owned URL or numeric ID. To publish a draft: `mb post get URL --format json`, review the source, then `mb post publish URL --source-hash HASH --operation-id ID`. Publishing moves the post to a new URL; use the result's `url` afterwards (`draft_url` is the retired one).
 
 ## Pages

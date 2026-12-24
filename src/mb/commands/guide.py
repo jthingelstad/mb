@@ -61,7 +61,7 @@ PUBLISHING
   mb post short "Hello" --operation-id TASK_SHORT
                             Short-form post, no title. Optional --strict-300 character limit.
                             If you are unsure which to use, post new is the safe default.
-  mb post edit <id-or-url> --content "..." --operation-id TASK_EDIT
+  mb post edit <id-or-url> --content "..." --source-hash HASH --operation-id TASK_EDIT
                             Edit content, title, or categories on an existing post.
   mb post reply <id-or-url> "text" --operation-id TASK_REPLY
                             Reply to a post natively.
@@ -74,7 +74,7 @@ PAGES
   mb page new --title T --content TEXT --operation-id TASK_PAGE
                             Create a page (--file PAGE.md takes the title from a first
                             # heading; --no-nav keeps it out of the blog's menu).
-  mb page edit <id> --content TEXT --operation-id TASK_PAGE_EDIT
+  mb page edit <id> --content TEXT --source-hash HASH --operation-id TASK_PAGE_EDIT
                             Change a page's title, content or menu entry, by ID.
   mb page delete <id> --operation-id TASK_PAGE_DELETE
                             Delete a page, by ID.

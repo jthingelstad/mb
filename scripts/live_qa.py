@@ -332,10 +332,25 @@ def cli_write_cycle() -> None:
             body.replace("draft", "edited"),
             "--title",
             "QA edited",
+            "--source-hash",
+            source.get("source_hash", ""),
             "--operation-id",
             f"{op}-edit",
         )
         step("cli edit reads back as asked", data(edit).get("verified") is True, str(data(edit)))
+        refused(
+            "an edit of a post that changed since it was read",
+            "post",
+            "edit",
+            url,
+            "--title",
+            "QA stale",
+            "--source-hash",
+            source.get("source_hash", ""),
+            "--operation-id",
+            f"{op}-stale-edit",
+            code=409,
+        )
         source = get(url)
         step(
             "cli edit visible",
