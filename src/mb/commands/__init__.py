@@ -104,7 +104,7 @@ def resolve_post_url(client, post_id: str, fmt: str):
         return post_id
 
     # Bare numeric ID — resolve via conversation API
-    if post_id.isdigit():
+    if post_id.isascii() and post_id.isdigit():
         result = client.get_conversation(int(post_id))
         if not result["ok"]:
             output(result, fmt)
@@ -141,7 +141,7 @@ def extract_post_id(value: str) -> int | None:
     value = value.strip()
     if not value:
         return None
-    if value.isdigit():
+    if value.isascii() and value.isdigit():
         return int(value)
     bracket_match = re.search(r"\[(\d+)\]", value)
     if bracket_match:
@@ -154,7 +154,7 @@ def extract_post_id(value: str) -> int | None:
         if urlparse(candidate).netloc.lower() not in {"micro.blog", "www.micro.blog"}:
             return None
         last = candidate.rstrip("/").split("/")[-1]
-        if last.isdigit():
+        if last.isascii() and last.isdigit():
             return int(last)
     return None
 

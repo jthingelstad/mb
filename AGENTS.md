@@ -272,6 +272,7 @@ Heartbeat notes:
 - first run is a bounded bootstrap snapshot; later runs compare against the saved heartbeat checkpoint
 - checkpoint advances by default after each heartbeat; use `--no-advance` to suppress
 - mention items include `thread_count` to help decide whether a thread is worth expanding
+- its one checkpoint covers timeline and mentions, so it compares IDs and can miss a mention with a smaller ID; `mb inbox` is the complete list
 
 Inbox and catchup:
 
@@ -288,6 +289,7 @@ mb catchup --advance
 - `mb inbox` is attention-oriented and built from recent mentions plus lightweight thread classification
 - `mb catchup` is bounded timeline reading with its own `catchup_checkpoint`
 - `mb inbox` uses its own `inbox_checkpoint`
+- IDs are not in order: `mb inbox` finds new mentions by the checkpoint's place in the feed. When the saved mention has left the recent feed it shows the whole feed with `anchor_missing=true` and refuses `--advance`; after a review, `mb inbox --all --advance` starts from the newest
 - `mb checkpoint ...` is the first-class cursor management surface for `timeline`, `heartbeat`, `inbox`, and `catchup`
 - selective inbox filters are for inspection, not cursor advancement; do not combine `mb inbox --advance` with `--reason`, `--fresh-hours`, or `--max-age-days`
 - `mb upload` aliases `media upload`: a local file uploaded unchanged (no metadata stripping), alt text required, optional `--sha256` guard and retry ID; no remote fetching

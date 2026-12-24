@@ -106,7 +106,7 @@ def read_source(client: MicroblogClient, url: str) -> dict:
 
 
 def read_conversation(client: MicroblogClient, identifier: str) -> dict:
-    if identifier.isdigit():
+    if identifier.isascii() and identifier.isdigit():
         result = client.get_conversation(int(identifier))
         coverage = "native-thread"
     elif identifier.startswith(("https://", "http://")):
@@ -156,7 +156,10 @@ def normalize_page(raw: dict) -> dict:
 
 def _page_id(value) -> int | None:
     value = str(value).strip()
-    return int(value) if value.isdigit() and int(value) > 0 else None
+    # XML-RPC integers are 32-bit, and isdigit() alone also accepts characters like ².
+    if not (value.isascii() and value.isdigit()):
+        return None
+    return int(value) if 0 < int(value) < 2**31 else None
 
 
 def normalize_post(item: dict) -> dict:
@@ -741,7 +744,7 @@ class MicroblogService:
     def resolve_url(self, identifier: str) -> dict:
         if identifier.startswith(("https://", "http://")):
             return {"ok": True, "data": {"url": identifier}}
-        if identifier.isdigit():
+        if identifier.isascii() and identifier.isdigit():
             result = self.client.get_conversation(int(identifier))
             if not result["ok"]:
                 return result

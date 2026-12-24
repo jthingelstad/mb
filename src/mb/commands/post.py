@@ -1,5 +1,6 @@
 """Publishing commands."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -20,17 +21,22 @@ app = typer.Typer(no_args_is_help=True, rich_markup_mode=None)
 SHORT_POST_LIMIT = 300
 
 
+def _trim(text: str) -> str:
+    """Drop a byte order mark and the blank lines around a text, never its indentation."""
+    return re.sub(r"\A(?:[ \t]*\r?\n)+", "", text.removeprefix("\ufeff")).rstrip()
+
+
 def _read_content(content: str) -> str:
     """If content is '-', read from stdin."""
     if content == "-":
-        return sys.stdin.read().strip()
+        return _trim(sys.stdin.read())
     return content
 
 
 def _parse_file(path: str) -> tuple[str | None, str]:
     """Parse a markdown file. First # heading becomes title, rest is content."""
     try:
-        text = Path(path).read_text()
+        text = Path(path).read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         raise FileNotFoundError(f"File not found: {path}")
     except OSError as e:
@@ -43,7 +49,7 @@ def _parse_file(path: str) -> tuple[str | None, str]:
             title = line[2:].strip()
         else:
             content_lines.append(line)
-    content = "\n".join(content_lines).strip()
+    content = _trim("\n".join(content_lines))
     return title, content
 
 
@@ -343,7 +349,7 @@ def edit(
     client = get_client(ctx)
 
     if content == "-":
-        content = sys.stdin.read().strip()
+        content = _trim(sys.stdin.read())
 
     if content is None and title is None and category is None:
         output(

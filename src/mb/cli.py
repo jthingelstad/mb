@@ -40,6 +40,10 @@ class _FlexibleGroup(typer.core.TyperGroup):
         rest = []
         i = 0
         while i < len(args):
+            if args[i] == "--":
+                # Everything after -- is content, even when it looks like an option.
+                rest.extend(args[i:])
+                break
             if args[i] in self._VALUED_OPTS and i + 1 < len(args):
                 front.extend([args[i], args[i + 1]])
                 i += 2
