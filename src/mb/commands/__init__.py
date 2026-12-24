@@ -88,16 +88,18 @@ def _micropub_item_url(item: dict) -> str:
 def resolve_post_url(client, post_id: str, fmt: str):
     """Resolve a bare post ID to a full URL for Micropub operations.
 
-    - Full URLs pass through as-is.
+    - Full ``http://`` or ``https://`` URLs pass through as-is.
     - Bare numeric IDs are resolved via the conversation API (which returns
       items with both ``id`` and ``url`` fields).
-    - Other identifiers (slugs) fall back to micropub listing suffix match.
+    - Other identifiers (slugs) are matched against whole trailing path segments
+      of the Micropub listing: ``1.html`` matches ``.../28/1.html`` and never
+      ``.../28/11.html``. A slug that matches more than one post is refused.
 
     Returns the URL string, or calls output + SystemExit(1) on failure.
     """
     from mb.formatters import output
 
-    if post_id.startswith("http"):
+    if post_id.startswith(("http://", "https://")):
         return post_id
 
     # Bare numeric ID — resolve via conversation API
@@ -120,11 +122,17 @@ def resolve_post_url(client, post_id: str, fmt: str):
         output(listing, fmt)
         raise SystemExit(1)
     items = listing["data"].get("items", [])
-    matched = [i for i in items if _micropub_item_url(i).rstrip("/").endswith(post_id)]
+    suffix = "/" + post_id.strip("/")
+    urls = [_micropub_item_url(i) for i in items]
+    matched = sorted({u for u in urls if u.rstrip("/").endswith(suffix)})
     if not matched:
         output({"ok": False, "error": f"Post {post_id} not found", "code": 404}, fmt)
         raise SystemExit(1)
-    return _micropub_item_url(matched[0])
+    if len(matched) > 1:
+        error = f"{post_id} matches {len(matched)} posts; use the full post URL"
+        output({"ok": False, "error": error, "code": 400}, fmt)
+        raise SystemExit(1)
+    return matched[0]
 
 
 def extract_post_id(value: str) -> int | None:
