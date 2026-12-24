@@ -675,6 +675,8 @@ def output_agent(data: dict) -> None:
             f"built-in={'yes' if payload.get('template') else 'no'}",
         ]
         print(f"[{payload.get('id', '')}] {payload.get('title', '')} {payload.get('url', '')}")
+        if payload.get("source_hash"):
+            flags.append(f"source_hash={payload['source_hash']}")
         print(" ".join(flags))
         print()
         print(payload.get("content", ""))

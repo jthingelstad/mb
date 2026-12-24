@@ -336,6 +336,11 @@ def edit(
     content: str = typer.Option(None, "--content", help="New content (use '-' for stdin)"),
     title: str = typer.Option(None, "--title", "-t", help="New title"),
     category: list[str] = typer.Option(None, "--category", "-c", help="Replace categories"),
+    source_hash: str | None = typer.Option(
+        None,
+        "--source-hash",
+        help="source_hash from post get; refuse the edit if the post changed since",
+    ),
     operation_id: str | None = typer.Option(
         None,
         "--operation-id",
@@ -368,7 +373,13 @@ def edit(
             get_service(ctx, client),
             "post_edit",
             operation_id,
-            dict(identifier=post_id, content=content, title=title, categories=category),
+            dict(
+                identifier=post_id,
+                content=content,
+                title=title,
+                categories=category,
+                source_hash=source_hash,
+            ),
         ),
         fmt,
     )

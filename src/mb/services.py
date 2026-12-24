@@ -105,6 +105,13 @@ def read_source(client: MicroblogClient, url: str) -> dict:
     return result
 
 
+def page_source_hash(page: dict) -> str:
+    """What an edit of this page would replace: its title, text and place in the menu."""
+    return StateStore.fingerprint(
+        "page_source", {k: page[k] for k in ("id", "title", "content", "navigation")}
+    )
+
+
 def read_conversation(client: MicroblogClient, identifier: str) -> dict:
     if identifier.isascii() and identifier.isdigit():
         result = client.get_conversation(int(identifier))
@@ -857,7 +864,7 @@ class MicroblogService:
         page = normalize_page(result["data"])
         if not self._owns_url(page["url"]):
             return failure("Page must belong to this server's selected blog", 403)
-        return {"ok": True, "data": {"kind": "page", **page}}
+        return {"ok": True, "data": {"kind": "page", **page, "source_hash": page_source_hash(page)}}
 
     def write(self, action: str, operation_id: str, arguments: dict) -> dict:
         try:
@@ -897,6 +904,17 @@ class MicroblogService:
             r"[a-f0-9]{64}", arguments.get("source_hash", "")
         ):
             return failure("Publish requires the source_hash from a reviewed post_get")
+        if action in {"post_edit", "page_edit"}:
+            reviewed = arguments.get("source_hash")
+            if reviewed is None:
+                # Left out of the saved fingerprint, so a retry begun before this option
+                # existed still matches its receipt.
+                arguments = {k: v for k, v in arguments.items() if k != "source_hash"}
+            elif not re.fullmatch(r"[a-f0-9]{64}", reviewed):
+                return failure(
+                    "source_hash must be the 64-character value from post get or page get",
+                    outcome="not_applied",
+                )
         if action in {"page_edit", "page_delete"} and _page_id(arguments.get("page_id")) is None:
             return failure("Page ID must be a positive number; run: mb page list")
         if action == "page_create" and not (
@@ -982,6 +1000,16 @@ class MicroblogService:
                 current = before.get("category")
                 if isinstance(current, list) and all(isinstance(c, str) for c in current):
                     kept_categories = current or None
+            if (
+                action == "post_edit"
+                and "source_hash" in arguments
+                and source_hash(source["data"]) != arguments["source_hash"]
+            ):
+                return failure(
+                    "Post changed since it was read; read it again and redo the edit",
+                    409,
+                    outcome="not_applied",
+                )
             if action == "post_publish":
                 if source["data"].get("properties", {}).get("post-status") != ["draft"]:
                     return failure("Post is not an existing draft", 409, outcome="not_applied")
@@ -998,6 +1026,16 @@ class MicroblogService:
                 return current
             page = current["data"]
             target = page["url"]
+            if (
+                action == "page_edit"
+                and "source_hash" in arguments
+                and page["source_hash"] != arguments["source_hash"]
+            ):
+                return failure(
+                    "Page changed since it was read; read it again and redo the edit",
+                    409,
+                    outcome="not_applied",
+                )
             if (
                 action == "page_edit"
                 and page["template"]
@@ -1059,7 +1097,7 @@ class MicroblogService:
             return self.client.post_reply(int(arguments["post_id"]), claimed.reply_content)
         if action == "post_edit":
             assert target is not None
-            fields = {k: v for k, v in arguments.items() if k != "identifier"}
+            fields = {k: v for k, v in arguments.items() if k not in {"identifier", "source_hash"}}
             if claimed.kept_categories is not None:
                 fields["categories"] = claimed.kept_categories
             result = self.client.micropub_update(target, **fields)

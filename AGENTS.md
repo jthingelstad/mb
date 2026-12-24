@@ -181,6 +181,7 @@ Rules:
 - `-` is accepted as content for stdin reads
 - Bare numeric IDs for `get/edit/delete` resolve through the conversation API
 - A content edit sends the categories the post already has, unless `--category` is given: micro.blog clears a post's categories when its content is replaced alone (seen live 2026-12-24). A title-only edit sends the title alone
+- `post edit` and `page edit` take an optional `--source-hash` from `post get` or `page get` and refuse (409, nothing sent) when the text changed since; CLI only
 - An edit is read back (`verified`, `mismatched_fields`), because micro.blog answers 2xx when it drops or clears a field
 - A post ID is taken from a URL only on micro.blog itself; a number at the end of another site's URL is someone else's post
 - Replies use `POST /posts/reply`
