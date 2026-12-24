@@ -1,11 +1,26 @@
 """HTTP client for micro.blog. Accepts base_url override for testing."""
 
+import re
 import xmlrpc.client
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
 DEFAULT_BASE_URL = "https://micro.blog"
+
+
+_NOT_A_USERNAME = {"ok": False, "error": "Use a username, like manton", "code": 400}
+
+
+def _username_segment(username: str) -> str | None:
+    """A username as one URL path segment, or None when it could name another path.
+
+    Usernames go into the path (/posts/<username>), so "../posts/all?x=1" would ask a
+    different endpoint. Fediverse and Bluesky names keep their "@" and dots.
+    """
+    if not username or username in {".", ".."} or re.search(r"[/\\?#%\s]", username):
+        return None
+    return quote(username, safe="@")
 
 
 class MicroblogClient:
@@ -177,15 +192,24 @@ class MicroblogClient:
         return self._handle_feed_response(resp)
 
     def get_user(self, username: str, count: int = 20) -> dict:
-        resp = self._request("GET", f"/posts/{username}", params={"count": count})
+        segment = _username_segment(username)
+        if segment is None:
+            return dict(_NOT_A_USERNAME)
+        resp = self._request("GET", f"/posts/{segment}", params={"count": count})
         return self._handle_feed_response(resp)
 
     def get_following(self, username: str) -> dict:
-        resp = self._request("GET", f"/users/following/{username}")
+        segment = _username_segment(username)
+        if segment is None:
+            return dict(_NOT_A_USERNAME)
+        resp = self._request("GET", f"/users/following/{segment}")
         return self._handle_response(resp)
 
     def get_user_discover(self, username: str) -> dict:
-        resp = self._request("GET", f"/users/discover/{username}")
+        segment = _username_segment(username)
+        if segment is None:
+            return dict(_NOT_A_USERNAME)
+        resp = self._request("GET", f"/users/discover/{segment}")
         return self._handle_response(resp)
 
     def is_following(self, username: str) -> dict:
