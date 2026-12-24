@@ -1,5 +1,7 @@
 """Load/save ~/.config/mb/config.toml; env var fallback. Supports named profiles."""
 
+import fcntl
+import functools
 import json
 import os
 import re
@@ -58,6 +60,39 @@ def _get_profile(config: dict, profile: str) -> dict:
     return {}
 
 
+def _locked(function):
+    """Hold one lock across a read, change and write of the config.
+
+    A heartbeat saving its checkpoint while `mb auth` saves a token would otherwise
+    write back the token it read before.
+    """
+
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        # The folder itself is the lock, so nothing is left behind in it.
+        fd = os.open(CONFIG_DIR, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            return function(*args, **kwargs)
+        finally:
+            os.close(fd)
+
+    return wrapper
+
+
+def _sectioned(config: dict) -> dict:
+    """Move a legacy flat profile into [default], beside any sections already there.
+
+    With a [default] section present the top-level keys are already ignored, so they
+    stay where they are rather than quietly taking effect.
+    """
+    if "token" not in config or isinstance(config.get(DEFAULT_PROFILE), dict):
+        return config
+    flat = {k: v for k, v in config.items() if not isinstance(v, dict)}
+    return {DEFAULT_PROFILE: flat, **{k: v for k, v in config.items() if isinstance(v, dict)}}
+
+
 def get_token(profile: str = DEFAULT_PROFILE) -> str | None:
     """Return token from MB_TOKEN env var or config file profile."""
     token = os.environ.get("MB_TOKEN")
@@ -98,18 +133,7 @@ def list_profiles() -> list[dict]:
     """Return all configured profiles with their settings (token masked)."""
     config = _load_config_file()
     profiles = []
-    # Legacy flat format
-    if "token" in config and not any(isinstance(v, dict) for v in config.values()):
-        profiles.append(
-            {
-                "name": DEFAULT_PROFILE,
-                "username": config.get("username", ""),
-                "blog": config.get("blog", ""),
-            }
-        )
-        return profiles
-    # Sectioned format
-    for name, section in config.items():
+    for name, section in _sectioned(config).items():
         if isinstance(section, dict) and "token" in section:
             profiles.append(
                 {
@@ -162,16 +186,14 @@ def list_named_checkpoints(profile: str = DEFAULT_PROFILE) -> dict[str, int]:
     return checkpoints
 
 
+@_locked
 def save_named_checkpoint(name: str, checkpoint_id: int, profile: str = DEFAULT_PROFILE) -> None:
     """Save a named checkpoint ID to the config file profile."""
     validate_name("checkpoint", name)
     validate_name("profile", profile)
     config = _load_config_file()
 
-    # Migrate legacy flat format if needed
-    if "token" in config and not any(isinstance(v, dict) for v in config.values()):
-        old = dict(config)
-        config = {DEFAULT_PROFILE: old}
+    config = _sectioned(config)
 
     if profile not in config or not isinstance(config.get(profile), dict):
         config[profile] = {}
@@ -181,6 +203,7 @@ def save_named_checkpoint(name: str, checkpoint_id: int, profile: str = DEFAULT_
     _write_config(config)
 
 
+@_locked
 def clear_named_checkpoint(name: str, profile: str = DEFAULT_PROFILE) -> bool:
     """Remove one named checkpoint from the config file profile."""
     validate_name("checkpoint", name)
@@ -196,6 +219,7 @@ def clear_named_checkpoint(name: str, profile: str = DEFAULT_PROFILE) -> bool:
     return True
 
 
+@_locked
 def clear_all_named_checkpoints(profile: str = DEFAULT_PROFILE) -> int:
     """Remove all checkpoints from the config file profile."""
     config = _load_config_file()
@@ -210,6 +234,7 @@ def clear_all_named_checkpoints(profile: str = DEFAULT_PROFILE) -> int:
     return len(keys)
 
 
+@_locked
 def save_config(
     token: str, username: str | None = None, blog: str | None = None, profile: str = DEFAULT_PROFILE
 ) -> None:
@@ -217,10 +242,7 @@ def save_config(
     validate_name("profile", profile)
     config = _load_config_file()
 
-    # Migrate legacy flat format if saving to a non-default profile
-    if "token" in config and not any(isinstance(v, dict) for v in config.values()):
-        old = dict(config)
-        config = {DEFAULT_PROFILE: old}
+    config = _sectioned(config)
 
     # Ensure sectioned format
     if profile not in config or not isinstance(config.get(profile), dict):
@@ -235,29 +257,27 @@ def save_config(
     _write_config(config)
 
 
+def _line(key: str, value: object) -> str:
+    # JSON strings are TOML strings as long as emoji are not split into surrogate escapes.
+    text = json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+    return f"{key} = {text}"
+
+
 def _write_config(config: dict) -> None:
     """Serialize config dict to TOML and write to file."""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    lines = []
-    # Check if flat format (legacy — single profile with no sections)
-    if "token" in config and not any(isinstance(v, dict) for v in config.values()):
-        for key, value in config.items():
-            lines.append(f"{key} = {json.dumps(value)}")
-    else:
-        for section_name, section in config.items():
-            if not isinstance(section, dict):
-                continue
-            lines.append(f"[{section_name}]")
-            for key, value in section.items():
-                lines.append(f"{key} = {json.dumps(value)}")
-            lines.append("")
+    # Keys outside a section must come first, or TOML reads them into the one above.
+    lines = [_line(k, v) for k, v in config.items() if not isinstance(v, dict)]
+    for name, section in config.items():
+        if isinstance(section, dict):
+            lines += ["", f"[{name}]", *(_line(k, v) for k, v in section.items())]
     # The token is sensitive: write a private file beside the config, then swap it in,
     # so the config is never briefly world-readable or left truncated by a crash.
     temporary = CONFIG_DIR / f".{CONFIG_FILE.name}.{secrets.token_hex(8)}.tmp"
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        with os.fdopen(fd, "w") as stream:
-            stream.write("\n".join(lines) + "\n")
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write("\n".join(lines).lstrip("\n") + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, CONFIG_FILE)

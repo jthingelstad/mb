@@ -1,6 +1,7 @@
 """Typer entrypoint; registers all command groups."""
 
 import os
+import sqlite3
 import sys
 
 import typer
@@ -69,6 +70,12 @@ class _FlexibleGroup(typer.core.TyperGroup):
         except config.ConfigError as exc:
             fmt = (ctx.obj or {}).get("format", "agent")
             output({"ok": False, "error": str(exc), "code": 400}, fmt)
+            raise SystemExit(1) from None
+        except sqlite3.Error as exc:
+            # SQLite messages name the fault, never a stored value.
+            fmt = (ctx.obj or {}).get("format", "agent")
+            message = f"Local state file could not be read ({exc}); run: mb doctor"
+            output({"ok": False, "error": message, "code": 503}, fmt)
             raise SystemExit(1) from None
 
 
@@ -204,7 +211,12 @@ def main(
             output({"ok": False, "error": str(exc), "code": 400}, fmt)
             raise SystemExit(2) from None
     ctx.obj["media_root"] = media_root
-    if blog_name:
+    if blog_name is not None:
+        if not blog_name.strip():
+            # An unset variable (--blog "$BLOG") must not fall through to the default blog.
+            message = "--blog is empty; name a blog (run: mb blogs) or leave the option out"
+            output({"ok": False, "error": message, "code": 400}, fmt)
+            raise SystemExit(1)
         ctx.obj["blog"] = blog_name
 
 
