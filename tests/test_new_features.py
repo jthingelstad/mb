@@ -225,6 +225,37 @@ class TestResolvePostUrl:
         url = resolve_post_url(mock_client, "hello.html", "json")
         assert url == "https://testuser.micro.blog/2026/02/28/hello.html"
 
+    def test_slug_matches_whole_path_segments_only(self, mock_client):
+        """1.html must never resolve to a post whose slug merely ends in it."""
+        import pytest
+
+        with pytest.raises(SystemExit):
+            resolve_post_url(mock_client, "lo.html", "json")
+        url = resolve_post_url(mock_client, "28/hello.html", "json")
+        assert url == "https://testuser.micro.blog/2026/02/28/hello.html"
+
+    def test_ambiguous_slug_is_refused(self, mock_client, capsys):
+        import json
+
+        import pytest
+
+        listing = mock_client.micropub_list()
+        first = listing["data"]["items"][0]
+        twin = json.loads(
+            json.dumps(first).replace("/2026/02/28/hello.html", "/2025/01/01/hello.html")
+        )
+        listing["data"]["items"].append(twin)
+        mock_client.micropub_list = lambda *a, **k: listing
+        with pytest.raises(SystemExit):
+            resolve_post_url(mock_client, "hello.html", "json")
+        assert "matches 2 posts" in capsys.readouterr().out
+
+    def test_only_http_urls_pass_through(self, mock_client):
+        import pytest
+
+        with pytest.raises(SystemExit):
+            resolve_post_url(mock_client, "httpfoo", "json")
+
 
 class TestAgentOutputDepth:
     def test_depth_indentation(self, capsys):
