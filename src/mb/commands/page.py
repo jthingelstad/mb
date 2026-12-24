@@ -11,7 +11,7 @@ import sys
 import typer
 
 from mb.commands import cli_write, get_format, get_service, output_or_exit
-from mb.commands.post import _parse_file
+from mb.commands.post import _parse_file, _trim
 
 app = typer.Typer(no_args_is_help=True, rich_markup_mode=None)
 
@@ -29,7 +29,7 @@ def _content(content: str | None, file: str | None) -> tuple[str | None, str | N
     if file is not None:
         return _parse_file(file)
     if content == "-":
-        return None, sys.stdin.read().strip()
+        return None, _trim(sys.stdin.read())
     return None, content
 
 

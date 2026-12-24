@@ -14,7 +14,8 @@ app = typer.Typer(no_args_is_help=True, rich_markup_mode=None)
 def _normalize_username(value: str) -> str:
     """Normalize a username from raw CLI or stdin input."""
     value = value.strip()
-    match = re.search(r"@([^\s:)\]]+)", value)
+    # An @ inside a word is part of a fediverse handle (jamie@example.social).
+    match = re.search(r"(?<![\w.+-])@([^\s:)\]]+)", value)
     if match:
         return match.group(1)
     token = value.split()[0] if value.split() else ""

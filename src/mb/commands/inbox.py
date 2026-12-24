@@ -7,6 +7,7 @@ import typer
 from mb import config
 from mb.commands import add_content_text, get_client, get_format, get_profile, output_or_exit
 from mb.domain import _classify_item as _classify_item
+from mb.domain import items_after
 
 
 def _item_id(item: dict) -> int | None:
@@ -18,18 +19,6 @@ def _item_id(item: dict) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
-
-
-def _items_since(items: list[dict], checkpoint: int | None) -> list[dict]:
-    """Keep only items newer than a checkpoint ID."""
-    if checkpoint is None:
-        return items
-    filtered = []
-    for item in items:
-        item_id = _item_id(item)
-        if item_id is not None and item_id > checkpoint:
-            filtered.append(item)
-    return filtered
 
 
 def _parse_timestamp(timestamp: str | None) -> datetime | None:
@@ -110,7 +99,11 @@ def run(
         return
 
     add_content_text(mentions["data"])
-    window = _items_since(mentions["data"].get("items", []), checkpoint)
+    mention_items = mentions["data"].get("items", [])
+    window, found = items_after(mention_items, checkpoint)
+    # Micro.blog serves only recent mentions. Once the saved one is out of the feed,
+    # some between it and the oldest listed may never have been shown.
+    anchor_missing = bool(mention_items) and not found
     age_filtered = [
         item
         for item in window
@@ -139,6 +132,18 @@ def run(
             fmt,
         )
         return
+    if advance and anchor_missing:
+        output_or_exit(
+            {
+                "ok": False,
+                "error": f"The saved mention {checkpoint} is no longer in the recent mentions, so "
+                "some may have been missed. Review them with mb inbox, then run "
+                "mb inbox --all --advance to start from the newest",
+                "code": 409,
+            },
+            fmt,
+        )
+        return
     if advance and latest_id is not None:
         config.save_named_checkpoint("inbox", latest_id, profile=profile)
         advanced = True
@@ -153,6 +158,7 @@ def run(
                 "checkpoint": checkpoint,
                 "latest_id": latest_id,
                 "advanced": advanced,
+                "anchor_missing": anchor_missing,
                 "window_count": len(window),
                 "new_count": filtered_count,
                 "truncated": filtered_count > len(items),

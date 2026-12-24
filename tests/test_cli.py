@@ -880,7 +880,7 @@ class TestInbox:
         config_dir.mkdir(parents=True)
         config_file = config_dir / "config.toml"
         config_file.write_text(
-            '[default]\ntoken = "test-token"\nusername = "testuser"\ninbox_checkpoint = 20003\n'
+            '[default]\ntoken = "test-token"\nusername = "testuser"\ninbox_checkpoint = 19999\n'
         )
 
         transport = _mock_transport()

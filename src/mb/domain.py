@@ -1,6 +1,20 @@
 """Shared post normalization, thread ordering and mention classification."""
 
 
+def items_after(items: list[dict], checkpoint: int | None) -> tuple[list[dict], bool]:
+    """Items above a saved checkpoint in feed order, and whether the feed still holds it.
+
+    Micro.blog lists the newest first but its IDs are not in order: a newer post can
+    have a smaller ID, so only the checkpoint's place in the feed says what is new.
+    """
+    if checkpoint is None:
+        return items, True
+    for index, item in enumerate(items):
+        if str(item.get("id")) == str(checkpoint):
+            return items[:index], True
+    return items, False
+
+
 def add_content_text(data: dict) -> None:
     """Add content_text (stripped HTML) to all items in a response."""
     from mb.formatters import strip_html

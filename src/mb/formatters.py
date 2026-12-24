@@ -13,6 +13,8 @@ from rich.table import Table
 
 def strip_html(html: str) -> str:
     """Remove HTML tags and decode entities such as &amp; and &#8217;."""
+    # Micropub returns Markdown, where <https://...> is a link and not a tag.
+    html = re.sub(r"<((?:https?://|mailto:)[^>\s]+)>", r"\1", html)
     return unescape(re.sub(r"<[^>]+>", "", html))
 
 
@@ -265,6 +267,10 @@ def output_human(data: dict) -> None:
             summary += " [saved]"
         console.print(f"[bold]{escape(str(summary))}[/bold]")
         console.print(f"  New: {payload.get('new_count', 0)}", markup=False)
+        if payload.get("anchor_missing"):
+            console.print(
+                "  The saved mention is out of the feed; some may be missing", markup=False
+            )
         filters = payload.get("filters", {})
         filter_bits = []
         if filters.get("all"):
@@ -607,6 +613,8 @@ def output_agent(data: dict) -> None:
         ]
         if payload.get("window_count") is not None:
             detail_parts.append(f"window_count={payload['window_count']}")
+        if payload.get("anchor_missing"):
+            detail_parts.append("anchor_missing=true")
         filters = payload.get("filters", {})
         if filters.get("all"):
             detail_parts.append("all=true")

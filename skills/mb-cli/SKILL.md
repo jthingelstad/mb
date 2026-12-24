@@ -55,6 +55,7 @@ mb user following | mb lookup users --days-since-posting
 - `mb inbox` is the reply-triage surface.
 - `mb catchup` is the bounded read-what-is-new surface.
 - `mb inbox`, `mb catchup`, and `mb heartbeat` each use separate checkpoints.
+- `mb inbox` with `anchor_missing=true` means the last mention read is no longer in the recent feed, so some may never have been shown. Say so; once reviewed, `mb inbox --all --advance` starts from the newest.
 - Use `mb checkpoint list` when cursor state is unclear.
 - Use `mb checkpoint clear <name>` to reset a stuck workflow cursor.
 - Use selective inbox filters for inspection only; do not expect filtered inbox runs to advance the cursor.
