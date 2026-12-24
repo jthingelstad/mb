@@ -586,6 +586,11 @@ def test_an_edit_that_reads_back_is_verified_and_the_receipt_keeps_it(tmp_path):
             ["-t", "New"],
             ["status"],
         ),
+        (  # Leading spaces are Markdown: a code block, not prose.
+            lambda post, sent: post.update(sent, content=["print()"]),
+            ["--content", "    print()"],
+            ["content"],
+        ),
     ],
 )
 def test_an_edit_the_blog_accepts_but_does_not_apply_is_reported(tmp_path, drop, args, fields):
