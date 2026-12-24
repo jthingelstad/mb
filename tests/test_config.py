@@ -6,6 +6,7 @@ from mb.config import (
     clear_all_named_checkpoints,
     clear_named_checkpoint,
     get_checkpoint,
+    get_former_hosts,
     get_named_checkpoint,
     get_token,
     get_username,
@@ -168,3 +169,36 @@ class TestCheckpoint:
             assert clear_all_named_checkpoints() == 3
             assert list_named_checkpoints() == {}
             assert 'token = "t"' in config_file.read_text()
+
+
+class TestFormerHosts:
+    def test_profile_list_is_read_and_survives_a_save(self, tmp_path, monkeypatch):
+        config_dir = tmp_path / ".config" / "mb"
+        config_dir.mkdir(parents=True)
+        path = config_dir / "config.toml"
+        path.write_text('[default]\ntoken = "t"\nformer_hosts = ["Old.Example", " "]\n')
+        monkeypatch.delenv("MB_FORMER_HOSTS", raising=False)
+        with patch("mb.config.CONFIG_FILE", path), patch("mb.config.CONFIG_DIR", config_dir):
+            assert get_former_hosts() == ("old.example",)
+            save_config("t2", username="you")
+            assert get_former_hosts() == ("old.example",)
+
+    def test_env_var_replaces_the_profile_and_can_clear_it(self, tmp_path, monkeypatch):
+        config_dir = tmp_path / ".config" / "mb"
+        config_dir.mkdir(parents=True)
+        path = config_dir / "config.toml"
+        path.write_text('[default]\ntoken = "t"\nformer_hosts = ["old.example"]\n')
+        with patch("mb.config.CONFIG_FILE", path):
+            monkeypatch.setenv("MB_FORMER_HOSTS", "a.example, B.example")
+            assert get_former_hosts() == ("a.example", "b.example")
+            monkeypatch.setenv("MB_FORMER_HOSTS", "")
+            assert get_former_hosts() == ()
+
+    def test_a_value_that_is_not_a_list_is_ignored(self, tmp_path, monkeypatch):
+        config_dir = tmp_path / ".config" / "mb"
+        config_dir.mkdir(parents=True)
+        path = config_dir / "config.toml"
+        path.write_text('[default]\ntoken = "t"\nformer_hosts = "old.example"\n')
+        monkeypatch.delenv("MB_FORMER_HOSTS", raising=False)
+        with patch("mb.config.CONFIG_FILE", path):
+            assert get_former_hosts() == ()

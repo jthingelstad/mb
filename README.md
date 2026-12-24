@@ -132,7 +132,10 @@ Select one with `--profile work` (or `-p work`); add a profile with `mb --profil
 | --- | --- |
 | `MB_TOKEN` | Token; overrides the profile's token |
 | `MB_BLOG` | Default blog destination; `--blog` still wins |
+| `MB_FORMER_HOSTS` | Comma-separated hostnames the blog used to answer on; replaces the profile's `former_hosts` |
 | `MB_FORMAT` | Default output format: `agent`, `json` or `human` |
+
+micro.blog keeps a post's URL as it was when the post was written. After a domain change, older posts stay addressed by the old hostname, and `mb post edit`, `delete` and `publish` refuse them as not on the selected blog. Name the old hostnames to allow them, in the profile (`former_hosts = ["old.example.com"]`) or in `MB_FORMER_HOSTS`. This applies to the CLI only and to a blog at the root of its host, and a hostname another of the account's blogs answers on is never accepted. `mb mcp` ignores it.
 
 Write receipts and MCP read checkpoints live in `~/.config/mb/state.sqlite3` (0600; MB 2.0's `mcp-state.sqlite3` keeps being used if it is the only one). Use `--state-file PATH` to choose another file, and point every CLI script and MCP client that writes to the same account at the same file.
 

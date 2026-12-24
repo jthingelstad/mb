@@ -272,3 +272,52 @@ def test_first_heartbeat_is_a_bounded_explicit_baseline(service, client):
     assert not service.state.path.exists()
     client.get_timeline.assert_called_once()
     assert service.acknowledge(result["ack_receipt"])["data"]["checkpoint"] == "100"
+
+
+def test_a_named_former_host_counts_as_the_selected_blog(client, tmp_path):
+    client.micropub_get_config.return_value = {
+        "ok": True,
+        "data": {
+            "destination": [
+                {"uid": BLOG, "name": "Agent"},
+                {"uid": "https://other.example/", "name": "sibling.example"},
+            ]
+        },
+    }
+    service = MicroblogService(
+        client,
+        "default",
+        BLOG,
+        "cli",
+        tmp_path / "state.sqlite",
+        former_hosts=("Old.Example", "other.example", "sibling.example", "bad host/x"),
+    )
+    assert service.identity()["ok"]
+    assert service._owns_url("http://old.example/2011/03/26/a.html")
+    assert service._owns_url("https://old.example/2011/03/26/a.html")
+    # A host another destination answers on, or one that is no hostname, is never trusted.
+    assert not service._owns_url("https://other.example/2011/03/26/a.html")
+    assert not service._owns_url("https://sibling.example/2011/03/26/a.html")
+    assert not service._owns_url("https://old.example/../x")
+    assert not service._owns_url("https://unnamed.example/2011/03/26/a.html")
+
+
+def test_no_former_host_is_trusted_unless_named_or_for_a_path_scoped_blog(client, tmp_path):
+    plain = MicroblogService(client, "default", BLOG, "cli", tmp_path / "a.sqlite")
+    assert plain.identity()["ok"]
+    assert not plain._owns_url("http://old.example/2011/03/26/a.html")
+
+    client.micropub_get_config.return_value = {
+        "ok": True,
+        "data": {"destination": [{"uid": "https://agent.example/blog/", "name": "Agent"}]},
+    }
+    scoped = MicroblogService(
+        client,
+        "default",
+        "https://agent.example/blog/",
+        "cli",
+        tmp_path / "b.sqlite",
+        former_hosts=("old.example",),
+    )
+    assert scoped.identity()["ok"]
+    assert not scoped._owns_url("http://old.example/2011/03/26/a.html")

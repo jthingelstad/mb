@@ -170,6 +170,7 @@ def get_service(ctx: typer.Context, client=None):
         Path(options["state_file"]) if options.get("state_file") else config.default_state_path(),
         media_root=Path(options["media_root"]) if options.get("media_root") else None,
         local_files=True,
+        former_hosts=config.get_former_hosts(get_profile(ctx)),
     )
 
 

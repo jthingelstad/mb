@@ -182,6 +182,9 @@ class _ClaimedWrite:
     page: dict | None = None
 
 
+_HOSTNAME = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}"
+
+
 class MicroblogService:
     """One immutable account/destination; caller supplies a mocked client in tests."""
 
@@ -195,6 +198,7 @@ class MicroblogService:
         read_only: bool = False,
         media_root: Path | None = None,
         local_files: bool = False,
+        former_hosts: tuple[str, ...] = (),
     ):
         self.client = client
         self.profile = profile
@@ -205,6 +209,8 @@ class MicroblogService:
         self.media_root = media_root
         # The CLI may read any path its user names; MCP stays inside --media-root.
         self.local_files = local_files
+        # Hostnames the person says this blog used to answer on (CLI only).
+        self.former_hosts = former_hosts
         self._identity: Identity | None = None
         self._blog_urls: tuple[str, ...] = ()
         self._site_id: int | None = None
@@ -268,7 +274,9 @@ class MicroblogService:
                         502,
                     )
                 self.client.media_endpoint = endpoint
-            self._blog_urls = self._destination_urls(matches[0], destinations)
+            self._blog_urls = self._destination_urls(matches[0], destinations) + self._former_urls(
+                matches[0], destinations, self.former_hosts
+            )
             site_id = matches[0].get("microblog-site-id")
             self._site_id = (
                 site_id if isinstance(site_id, int) and not isinstance(site_id, bool) else None
@@ -296,7 +304,7 @@ class MicroblogService:
         if (
             urlparse(blog).path in {"", "/"}
             and isinstance(name, str)
-            and re.fullmatch(r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}", name)
+            and re.fullmatch(_HOSTNAME, name)
         ):
             competing = [
                 d
@@ -310,6 +318,26 @@ class MicroblogService:
             if not competing:
                 aliases.append(f"https://{name.lower()}/")
         return tuple(dict.fromkeys(aliases))
+
+    @staticmethod
+    def _former_urls(
+        destination: dict, destinations: list[dict], former_hosts: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        # Posts written before a domain change keep the old hostname in their URL.
+        # The person names those hostnames; one is trusted only for a blog at the
+        # root of its host, and never when another destination answers on it.
+        if urlparse(destination["uid"]).path not in {"", "/"}:
+            return ()
+        taken = set()
+        for other in destinations:
+            if other is not destination:
+                taken.add(urlparse(other.get("uid", "")).netloc.lower())
+                taken.add(str(other.get("name", "")).lower())
+        return tuple(
+            f"https://{host}/"
+            for host in dict.fromkeys(h.lower() for h in former_hosts)
+            if re.fullmatch(_HOSTNAME, host) and host not in taken
+        )
 
     def _scope(self, workflow: str | None = None) -> str:
         assert self._identity is not None

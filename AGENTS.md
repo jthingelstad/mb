@@ -91,6 +91,7 @@ Environment variables:
 
 - `MB_TOKEN`: overrides configured token
 - `MB_BLOG`: overrides configured default destination
+- `MB_FORMER_HOSTS`: comma-separated hostnames the blog used to answer on, replacing the profile's `former_hosts` list. micro.blog keeps a post's URL as written, so posts from before a domain change are addressed by the old hostname; the selected-blog guard accepts a named former host in the CLI only (never MCP), only for a blog at the root of its host, and never a hostname another destination answers on
 - `MB_FORMAT`: default output format if `--format/--human` is not explicitly set
 
 Resolution order:
