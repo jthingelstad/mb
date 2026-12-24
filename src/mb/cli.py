@@ -563,45 +563,52 @@ def poll(
     import json
     import time
 
+    from mb.shapes import versioned
+
+    def emit(event: dict) -> None:
+        json.dump(versioned(event), sys.stdout)
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+
     client = get_client(ctx)
     current_since = since
     try:
         while True:
+            poll_interval = interval
             result = client.check_timeline(since_id=current_since)
             if result["ok"]:
                 data = result["data"]
-                event = {
-                    "ok": True,
-                    "data": {
-                        "new_count": data.get("count", 0),
-                        "check_seconds": data.get("check_seconds", interval),
-                    },
-                }
-                json.dump(event, sys.stdout)
-                sys.stdout.write("\n")
-                sys.stdout.flush()
-                # If there are new posts, fetch them
+                poll_interval = _poll_seconds(data.get("check_seconds"), interval)
                 count = data.get("count", 0)
-                if count > 0:
-                    tl = client.get_timeline(count=count, since_id=current_since)
+                count = count if isinstance(count, int) and count > 0 else 0
+                emit({"ok": True, "data": {"new_count": count, "check_seconds": poll_interval}})
+                if count:
+                    # The timeline serves at most 50 posts a call; the rest come next round.
+                    tl = client.get_timeline(count=min(count, 50), since_id=current_since)
                     if tl["ok"]:
                         items = tl["data"].get("items", [])
                         if items:
                             # Update since_id to the newest post
                             current_since = items[0].get("id", current_since)
-                            event = {"ok": True, "data": {"posts": items}}
-                            json.dump(event, sys.stdout)
-                            sys.stdout.write("\n")
-                            sys.stdout.flush()
-                poll_interval = data.get("check_seconds", interval)
+                            emit({"ok": True, "data": {"posts": items}})
+                    else:
+                        emit(tl)
+                        result = tl
             else:
-                json.dump(result, sys.stdout)
-                sys.stdout.write("\n")
-                sys.stdout.flush()
-                poll_interval = interval
+                emit(result)
+            if not result["ok"] and result.get("code") in (401, 403):
+                # A refused token is refused every round: stop instead of asking forever.
+                raise typer.Exit(1)
             time.sleep(poll_interval)
     except KeyboardInterrupt:
         pass
+
+
+def _poll_seconds(suggested: object, fallback: int) -> int:
+    """The server's suggested wait, kept within what --interval itself allows."""
+    if isinstance(suggested, bool) or not isinstance(suggested, (int, float)):
+        return fallback
+    return int(min(max(suggested, 1), 3600))
 
 
 @app.command("mcp")
