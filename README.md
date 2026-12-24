@@ -227,6 +227,8 @@ mb post list [--drafts]
 mb post replies [-n N]                          Replies you have made
 ```
 
+`post edit --content` keeps the post's categories: micro.blog clears them when content is replaced on its own, so `mb` sends the ones the post has unless you pass `-c`.
+
 `post new` takes exactly one content source; with `--file`, a leading `# Heading` becomes the title. `-` reads from stdin.
 
 **Images**

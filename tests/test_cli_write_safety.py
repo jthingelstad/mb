@@ -26,6 +26,7 @@ class Harness:
         self.outcome = outcome
         self.unavailable = False
         self.draft = False
+        self.categories = None
         self.media_root = tmp_path
 
     @property
@@ -67,6 +68,7 @@ class Harness:
                         "type": ["h-entry"],
                         "properties": {
                             "content": ["old"],
+                            **({"category": self.categories} if self.categories else {}),
                             **({"post-status": ["draft"]} if self.draft else {}),
                         },
                     },
@@ -514,3 +516,31 @@ def test_human_existing_draft_publish_keeps_reviewed_source_guard(tmp_path):
     harness.draft = False
     _, receipt = harness.invoke([*args, "--operation-id", data["operation_id"]])
     assert receipt["outcome"] == "applied" and len(harness.writes) == 1
+
+
+def test_a_content_edit_resends_the_categories_the_post_has(tmp_path):
+    # Micro.blog clears categories when content is replaced alone (seen live 2026-12-24).
+    harness = Harness(tmp_path)
+    harness.categories = ["AI", "Social Media"]
+    result, data = harness.invoke(["post", "edit", URL, "--content", "Hello"])
+    assert result.exit_code == 0 and data["outcome"] == "applied"
+    assert json.loads(harness.writes[-1].content)["replace"] == {
+        "content": ["Hello"],
+        "category": ["AI", "Social Media"],
+    }
+
+    _, data = harness.invoke(["post", "edit", URL, "--content", "Again", "-c", "One"])
+    assert json.loads(harness.writes[-1].content)["replace"] == {
+        "content": ["Again"],
+        "category": ["One"],
+    }
+
+    _, data = harness.invoke(["post", "edit", URL, "--title", "Only the title"])
+    assert json.loads(harness.writes[-1].content)["replace"] == {"name": ["Only the title"]}
+
+
+def test_a_content_edit_of_a_post_without_categories_sends_none(tmp_path):
+    harness = Harness(tmp_path)
+    result, data = harness.invoke(["post", "edit", URL, "--content", "Hello"])
+    assert result.exit_code == 0 and data["outcome"] == "applied"
+    assert json.loads(harness.writes[-1].content)["replace"] == {"content": ["Hello"]}

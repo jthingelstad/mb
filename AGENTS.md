@@ -179,6 +179,7 @@ Rules:
 - `mb post short` is the short-form publishing path: no title, content only
 - `-` is accepted as content for stdin reads
 - Bare numeric IDs for `get/edit/delete` resolve through the conversation API
+- A content edit sends the categories the post already has, unless `--category` is given: micro.blog clears a post's categories when its content is replaced alone (seen live 2026-12-24). A title-only edit sends the title alone
 - Replies use `POST /posts/reply`
 
 Timeline commands:
