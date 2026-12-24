@@ -180,6 +180,7 @@ class _ClaimedWrite:
     media: tuple[dict, bytes] | None
     reply_content: str | None
     page: dict | None = None
+    kept_categories: list[str] | None = None
 
 
 _HOSTNAME = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}"
@@ -944,6 +945,7 @@ class MicroblogService:
                 )
             media = metadata, content
         target = None
+        kept_categories = None
         if action in {"post_edit", "post_delete", "post_publish"}:
             resolved = self.resolve_url(arguments["identifier"])
             if not resolved["ok"]:
@@ -954,6 +956,16 @@ class MicroblogService:
             source = self.client.micropub_get(target)
             if not source["ok"]:
                 return source
+            if (
+                action == "post_edit"
+                and arguments.get("content") is not None
+                and arguments.get("categories") is None
+            ):
+                # Micro.blog clears a post's categories when its content is replaced
+                # on its own, so a content edit sends the categories the post has.
+                current = source["data"].get("properties", {}).get("category")
+                if isinstance(current, list) and all(isinstance(c, str) for c in current):
+                    kept_categories = current or None
             if action == "post_publish":
                 if source["data"].get("properties", {}).get("post-status") != ["draft"]:
                     return failure("Post is not an existing draft", 409, outcome="not_applied")
@@ -1001,6 +1013,7 @@ class MicroblogService:
             media=media,
             reply_content=reply["data"]["content"] if reply else None,
             page=page,
+            kept_categories=kept_categories,
         )
 
     def _send(self, action: str, claimed: "_ClaimedWrite") -> dict:
@@ -1029,9 +1042,10 @@ class MicroblogService:
             return self.client.post_reply(int(arguments["post_id"]), claimed.reply_content)
         if action == "post_edit":
             assert target is not None
-            return self.client.micropub_update(
-                target, **{k: v for k, v in arguments.items() if k != "identifier"}
-            )
+            fields = {k: v for k, v in arguments.items() if k != "identifier"}
+            if claimed.kept_categories is not None:
+                fields["categories"] = claimed.kept_categories
+            return self.client.micropub_update(target, **fields)
         if action == "post_publish":
             assert target is not None
             return self.client.micropub_publish(target)
