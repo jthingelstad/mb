@@ -1,6 +1,7 @@
 """Tests for the API client layer."""
 
 import httpx
+import pytest
 
 from mb.api import MicroblogClient
 
@@ -192,3 +193,22 @@ class TestErrorMessages:
         result = client._handle_micropub_response(httpx.Response(404, text=""))
         assert result["ok"] is False
         assert result["error"] == "HTTP 404 error"
+
+
+class TestUsernamesInPaths:
+    """Usernames go into the URL path; one that names another path is refused unsent."""
+
+    @pytest.mark.parametrize(
+        "name", ["../posts/all?x=1", "a/b", "a?b", "a#b", "a b", "..", "", "a%2fb", "a\\b"]
+    )
+    @pytest.mark.parametrize("method", ["get_user", "get_following", "get_user_discover"])
+    def test_a_path_is_not_a_username(self, mock_client, method, name):
+        result = getattr(mock_client, method)(name)
+        assert result == {"ok": False, "error": "Use a username, like manton", "code": 400}
+
+    def test_fediverse_and_bluesky_names_pass(self):
+        from mb.api import _username_segment
+
+        assert _username_segment("testuser") == "testuser"
+        assert _username_segment("user@mastodon.social") == "user@mastodon.social"
+        assert _username_segment("someone.bsky.social") == "someone.bsky.social"
