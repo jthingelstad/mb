@@ -106,10 +106,20 @@ def list_profiles() -> list[dict]:
     return profiles
 
 
+def _checkpoint_id(key: str, val: object) -> int:
+    """A stored checkpoint as an int, or a ConfigError that names the bad key."""
+    try:
+        return int(val)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        raise ConfigError(
+            f"Config file {CONFIG_FILE} has a non-numeric {key} ({val!r}); fix or remove that line"
+        ) from None
+
+
 def get_checkpoint(profile: str = DEFAULT_PROFILE) -> int | None:
     """Return saved timeline checkpoint ID from config file profile."""
     val = _get_profile(_load_config_file(), profile).get("checkpoint")
-    return int(val) if val is not None else None
+    return _checkpoint_id("checkpoint", val) if val is not None else None
 
 
 def save_checkpoint(checkpoint_id: int, profile: str = DEFAULT_PROFILE) -> None:
@@ -122,7 +132,7 @@ def get_named_checkpoint(name: str, profile: str = DEFAULT_PROFILE) -> int | Non
     validate_name("checkpoint", name)
     key = "checkpoint" if name == "timeline" else f"{name}_checkpoint"
     val = _get_profile(_load_config_file(), profile).get(key)
-    return int(val) if val is not None else None
+    return _checkpoint_id(key, val) if val is not None else None
 
 
 def list_named_checkpoints(profile: str = DEFAULT_PROFILE) -> dict[str, int]:
@@ -131,9 +141,9 @@ def list_named_checkpoints(profile: str = DEFAULT_PROFILE) -> dict[str, int]:
     checkpoints = {}
     for key, value in profile_data.items():
         if key == "checkpoint":
-            checkpoints["timeline"] = int(value)
+            checkpoints["timeline"] = _checkpoint_id(key, value)
         elif key.endswith("_checkpoint"):
-            checkpoints[key.removesuffix("_checkpoint")] = int(value)
+            checkpoints[key.removesuffix("_checkpoint")] = _checkpoint_id(key, value)
     return checkpoints
 
 
