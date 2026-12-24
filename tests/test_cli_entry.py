@@ -447,3 +447,63 @@ async def test_mcp_resources_declare_their_media_types(tmp_path):
     ]:
         read = await adapter.read_resource(None, types.ReadResourceRequestParams(uri=uri))
         assert read.contents[0].mime_type == expected
+
+
+# ── poll ───────────────────────────────────────────────────
+
+
+def _poll(checks, timeline=None, rounds=1):
+    """Run mb poll against scripted answers; stop at the sleep after `rounds` rounds."""
+    client = Mock()
+    client.check_timeline.side_effect = checks
+    client.get_timeline.return_value = timeline or {"ok": True, "data": {"items": []}}
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) >= rounds:
+            raise KeyboardInterrupt
+
+    with patch("mb.cli.get_client", return_value=client), patch("time.sleep", sleep):
+        result = runner.invoke(app, ["poll", "--since", "10", "--interval", "30"])
+    events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    return result, events, sleeps, client
+
+
+def test_poll_events_carry_the_schema_version_and_follow_the_newest_post():
+    checks = [{"ok": True, "data": {"count": 2, "check_seconds": 15}}] * 2
+    timeline = {"ok": True, "data": {"items": [{"id": 12}, {"id": 11}]}}
+    result, events, sleeps, client = _poll(checks, timeline, rounds=2)
+    assert result.exit_code == 0
+    assert all("schema_version" in event for event in events)
+    assert events[0]["data"] == {"new_count": 2, "check_seconds": 15}
+    assert events[1]["data"]["posts"] == [{"id": 12}, {"id": 11}]
+    assert sleeps == [15, 15]
+    assert client.check_timeline.call_args_list[1].kwargs == {"since_id": 12}
+
+
+@pytest.mark.parametrize(
+    "suggested,slept", [(0, 1), (-5, 1), (10**9, 3600), ("soon", 30), (None, 30), (True, 30)]
+)
+def test_poll_keeps_the_suggested_wait_within_bounds(suggested, slept):
+    _, _, sleeps, _ = _poll([{"ok": True, "data": {"count": 0, "check_seconds": suggested}}])
+    assert sleeps == [slept]
+
+
+def test_poll_asks_for_at_most_fifty_posts():
+    _, _, _, client = _poll([{"ok": True, "data": {"count": 400, "check_seconds": 30}}])
+    assert client.get_timeline.call_args.kwargs == {"count": 50, "since_id": 10}
+
+
+def test_poll_stops_when_the_token_is_refused():
+    refused = {"ok": False, "error": "Unauthorized", "code": 401}
+    result, events, sleeps, client = _poll([refused, refused])
+    assert result.exit_code == 1
+    assert events == [{"schema_version": events[0]["schema_version"], **refused}]
+    assert sleeps == [] and client.check_timeline.call_count == 1
+
+
+def test_poll_keeps_going_after_a_passing_failure():
+    busy = {"ok": False, "error": "Server error", "code": 503}
+    result, events, sleeps, _ = _poll([busy, busy], rounds=2)
+    assert result.exit_code == 0 and len(events) == 2 and sleeps == [30, 30]
